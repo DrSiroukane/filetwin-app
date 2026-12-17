@@ -1,0 +1,35 @@
+{
+  "name": "@filetwin/desktop",
+  "productName": "FileTwin",
+  "version": "0.1.0",
+  "description": "Shows which phone files are already on this computer",
+  "author": "FileTwin",
+  "private": true,
+  "type": "module",
+  "main": "out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:app": "electron-vite build && playwright test",
+    "installer": "electron-vite build && electron-builder --win --publish never"
+  },
+  "devDependencies": {
+    "@filetwin/core": "workspace:*",
+    "@playwright/test": "^1.66.0",
+    "@tanstack/react-virtual": "^3.15.3",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "45.8.1",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2",
+    "zod": "^4.6.7"
+  }
+}

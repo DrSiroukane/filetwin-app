@@ -1,0 +1,25 @@
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
+import type { Api, Request, State } from '../shared/api';
+
+const request = (value: Request) => ipcRenderer.invoke('request', value);
+
+const api: Api = {
+  getState: () => request({ type: 'getState' }),
+  onChange(listener) {
+    const forward = (_event: unknown, change: Pick<State, 'progress'>) => listener(change);
+    ipcRenderer.on('change', forward);
+    return () => ipcRenderer.off('change', forward);
+  },
+  chooseReport: () => ipcRenderer.invoke('chooseReport'),
+  openDroppedReport: (file) => ipcRenderer.invoke('openReport', webUtils.getPathForFile(file)),
+  chooseFolder: () => ipcRenderer.invoke('chooseFolder'),
+  removeFolder: (id) => request({ type: 'removeFolder', id }),
+  start: (fromScratch) => request({ type: 'start', fromScratch }),
+  stop: () => request({ type: 'stop' }),
+  getRows: (options) => request({ type: 'getRows', ...options }),
+  getDetails: (index) => request({ type: 'getDetails', index }),
+  showCopy: (index, copy) => ipcRenderer.invoke('showCopy', index, copy),
+  exportResults: (kind) => ipcRenderer.invoke('exportResults', kind),
+};
+
+contextBridge.exposeInMainWorld('filetwin', api);

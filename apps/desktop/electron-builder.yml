@@ -1,0 +1,22 @@
+appId: com.filetwin.desktop
+productName: FileTwin
+directories:
+  output: release
+# Everything is bundled into "out", so no node_modules are needed.
+files:
+  - out/**
+  - package.json
+  - "!node_modules"
+win:
+  target: nsis
+  artifactName: FileTwin-Setup-${version}.${ext}
+nsis:
+  oneClick: true
+  perMachine: false
+electronFuses:
+  # The installed app can't be started as a plain Node program or with a debugger for its main process.
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  onlyLoadAppFromAsar: true
+  enableEmbeddedAsarIntegrityValidation: true

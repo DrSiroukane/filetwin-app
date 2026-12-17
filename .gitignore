@@ -18,3 +18,7 @@ Thumbs.db
 # Spike input and output can contain personal file names
 /spikes/*/samples/
 /spikes/*/results/
+out/
+test-results/
+playwright-report/
+release/

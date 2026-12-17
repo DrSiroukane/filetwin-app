@@ -1,6 +1,9 @@
 import type { ReportFile, ReportHeader, UnreadReason } from './format';
 
-/** A file found on the computer. It has no hash if it was not read, whatever the reason. */
+/**
+ * A file found on the computer. Apps can add their own fields, which are kept in the results.
+ * It has no hash if it was not read, whatever the reason.
+ */
 export interface ComputerFile {
   volume: string;
   path: string;
@@ -14,24 +17,24 @@ export interface PhoneScan {
   files: readonly ReportFile[];
 }
 
-export interface ComputerScan {
+export interface ComputerScan<C extends ComputerFile = ComputerFile> {
   hashAlgorithm: string;
   /** Folders that were scanned, shown with every "not found" (BR-MATCH-04). */
   scope: readonly string[];
   complete: boolean;
-  files: Iterable<ComputerFile>;
+  files: Iterable<C>;
 }
 
-export type Doubt =
+export type Doubt<C extends ComputerFile = ComputerFile> =
   | { reason: 'empty-file' }
   | { reason: 'phone-file-unread'; unread: UnreadReason }
   | { reason: 'different-algorithm' }
-  | { reason: 'computer-files-unread'; files: ComputerFile[] }
+  | { reason: 'computer-files-unread'; files: C[] }
   | { reason: 'scan-incomplete' };
 
-export type Match =
-  | { result: 'identical'; file: ReportFile; copies: ComputerFile[] }
-  | { result: 'not-checked'; file: ReportFile; doubt: Doubt }
+export type Match<C extends ComputerFile = ComputerFile> =
+  | { result: 'identical'; file: ReportFile; copies: C[] }
+  | { result: 'not-checked'; file: ReportFile; doubt: Doubt<C> }
   | { result: 'not-found'; file: ReportFile };
 
 export interface Total {
@@ -39,9 +42,9 @@ export interface Total {
   bytes: number;
 }
 
-export interface Comparison {
+export interface Comparison<C extends ComputerFile = ComputerFile> {
   /** One entry per phone file, in the same order. */
-  matches: Match[];
+  matches: Match<C>[];
   totals: Record<Match['result'], Total>;
   scope: readonly string[];
 }
@@ -56,10 +59,13 @@ export function sizesToHash(phoneFiles: Iterable<ReportFile>): Set<number> {
 }
 
 /** Gives every phone file exactly one result, following docs/business-rules/matching.md. */
-export function compare(phone: PhoneScan, computer: ComputerScan): Comparison {
+export function compare<C extends ComputerFile>(
+  phone: PhoneScan,
+  computer: ComputerScan<C>,
+): Comparison<C> {
   const sizes = sizesToHash(phone.files);
-  const byHash = new Map<string, ComputerFile[]>();
-  const unreadBySize = new Map<number, ComputerFile[]>();
+  const byHash = new Map<string, C[]>();
+  const unreadBySize = new Map<number, C[]>();
   for (const file of computer.files) {
     if (!sizes.has(file.size)) continue;
     if (file.hash === undefined) append(unreadBySize, file.size, file);
@@ -67,8 +73,8 @@ export function compare(phone: PhoneScan, computer: ComputerScan): Comparison {
   }
   const sameAlgorithm = phone.header.hashAlgorithm === computer.hashAlgorithm;
 
-  const decide = (file: ReportFile): Match => {
-    const notChecked = (doubt: Doubt): Match => ({ result: 'not-checked', file, doubt });
+  const decide = (file: ReportFile): Match<C> => {
+    const notChecked = (doubt: Doubt<C>): Match<C> => ({ result: 'not-checked', file, doubt });
 
     if (file.size === 0) return notChecked({ reason: 'empty-file' });
     if (file.hash === undefined) {

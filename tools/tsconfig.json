@@ -1,5 +1,0 @@
-{
-  "extends": "../packages/core/tsconfig.json",
-  "compilerOptions": { "types": ["node"] },
-  "include": ["."]
-}

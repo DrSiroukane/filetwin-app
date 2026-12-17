@@ -27,13 +27,25 @@
   "linter": {
     "rules": {
       "correctness": {
-        "noReactNativeRawText": {
-          "level": "error",
-          "options": {
-            "skip": ["Body", "Notice", "Success"]
+        "noReactNativeRawText": "off"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["apps/mobile/**"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noReactNativeRawText": {
+              "level": "error",
+              "options": {
+                "skip": ["Body", "Notice", "Success"]
+              }
+            }
           }
         }
       }
     }
-  }
+  ]
 }

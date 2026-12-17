@@ -1,8 +1,11 @@
+import type { z } from 'zod';
 import type { ReportFile, ReportHeader } from './format';
 import { endSchema, FORMAT_VERSION, fileSchema, headerSchema } from './format';
+import type { ResultHeader, ResultRecord } from './result';
+import { resultHeaderSchema, resultSchema } from './result';
 
 export type ReportProblem =
-  /** This isn't a FileTwin report. */
+  /** This isn't the kind of FileTwin file that was expected. */
   | 'not-a-report'
   /** Made by a newer app: the user should update this one (BR-REPORT-01). */
   | 'unsupported-version'
@@ -28,22 +31,32 @@ const MAX_LINE_LENGTH = 1_000_000;
 const numbers = (version: string) => version.split('.').map(Number) as [number, number];
 const [MAJOR, MINOR] = numbers(FORMAT_VERSION);
 
+interface Kind<H, R> {
+  header: { type: string; schema: z.ZodType<H> };
+  record: { type: string; schema: z.ZodType<R> };
+  /** Returns what is wrong with a record that is valid by itself, but not with this header. */
+  problem?(record: R, header: H): string | undefined;
+}
+
 /**
- * Reads a decompressed report given in pieces of any size.
+ * Reads a decompressed file given in pieces of any size.
  *
- * `onFile` runs before the end of the report is known, so discard what it received if `push` or
- * `finish` throws: a damaged report must be refused as a whole (BR-REPORT-02).
+ * `onRecord` runs before the end of the file is known, so discard what it received if `push` or
+ * `finish` throws: a damaged file must be refused as a whole (BR-REPORT-02).
  */
-export class ReportReader {
+class RecordReader<H, R> {
   private pending: string[] = [];
   private pendingLength = 0;
   private lineNumber = 0;
-  private header: ReportHeader | undefined;
+  private header: H | undefined;
   private newerMinor = false;
-  private files = 0;
+  private records = 0;
   private ended = false;
 
-  constructor(private readonly onFile: (file: ReportFile) => void) {}
+  constructor(
+    private readonly kind: Kind<H, R>,
+    private readonly onRecord: (record: R) => void,
+  ) {}
 
   push(text: string): void {
     let start = 0;
@@ -55,8 +68,8 @@ export class ReportReader {
     this.keep(text.slice(start));
   }
 
-  /** Call once after the last piece. Returns the header if the report is whole. */
-  finish(): ReportHeader {
+  /** Call once after the last piece. Returns the header if the file is whole. */
+  finish(): H {
     if (this.pendingLength > 0) this.readPendingLine();
     if (!this.header) throw this.error('not-a-report', 'the file is empty');
     if (!this.ended) throw this.error('damaged', 'the closing record is missing');
@@ -87,23 +100,18 @@ export class ReportReader {
     if (this.ended) throw this.error('damaged', 'there is data after the closing record');
     if (!record) throw this.error('damaged', 'the line is not a record');
 
-    if (record.type === 'file') {
-      const file = fileSchema.safeParse(record);
-      if (!file.success) throw this.error('invalid-record', describe(file.error));
-      if (
-        file.data.hash &&
-        this.header.hashAlgorithm === 'sha256' &&
-        file.data.hash.length !== 64
-      ) {
-        throw this.error('invalid-record', 'hash: not a SHA-256 hash');
-      }
-      this.files++;
-      this.onFile(file.data);
+    if (record.type === this.kind.record.type) {
+      const result = this.kind.record.schema.safeParse(record);
+      if (!result.success) throw this.error('invalid-record', describe(result.error));
+      const problem = this.kind.problem?.(result.data, this.header);
+      if (problem) throw this.error('invalid-record', problem);
+      this.records++;
+      this.onRecord(result.data);
     } else if (record.type === 'end') {
       const end = endSchema.safeParse(record);
       if (!end.success) throw this.error('damaged', describe(end.error));
-      if (end.data.files !== this.files) {
-        throw this.error('damaged', `expected ${end.data.files} files, found ${this.files}`);
+      if (end.data.files !== this.records) {
+        throw this.error('damaged', `expected ${end.data.files} records, found ${this.records}`);
       }
       this.ended = true;
     } else if (!this.newerMinor) {
@@ -111,8 +119,8 @@ export class ReportReader {
     }
   }
 
-  private readHeader(record: Json | undefined): ReportHeader {
-    const format = record?.type === 'header' ? record.format : undefined;
+  private readHeader(record: Json | undefined): H {
+    const format = record?.type === this.kind.header.type ? record.format : undefined;
     if (typeof format !== 'string' || !/^\d{1,4}\.\d{1,4}$/.test(format)) {
       throw this.error('not-a-report', 'the header is missing');
     }
@@ -121,13 +129,43 @@ export class ReportReader {
     if (major !== MAJOR) throw this.error('unsupported-version', `format ${format}`);
     this.newerMinor = minor > MINOR;
 
-    const header = headerSchema.safeParse(record);
+    const header = this.kind.header.schema.safeParse(record);
     if (!header.success) throw this.error('invalid-record', describe(header.error));
     return header.data;
   }
 
   private error(problem: ReportProblem, detail: string) {
     return new ReportError(problem, this.lineNumber, detail);
+  }
+}
+
+/** Reads a scan report. See format.ts. */
+export class ReportReader extends RecordReader<ReportHeader, ReportFile> {
+  constructor(onFile: (file: ReportFile) => void) {
+    super(
+      {
+        header: { type: 'header', schema: headerSchema },
+        record: { type: 'file', schema: fileSchema },
+        problem: (file, header) =>
+          file.hash && header.hashAlgorithm === 'sha256' && file.hash.length !== 64
+            ? 'hash: not a SHA-256 hash'
+            : undefined,
+      },
+      onFile,
+    );
+  }
+}
+
+/** Reads the result of a comparison. See result.ts. */
+export class ResultReader extends RecordReader<ResultHeader, ResultRecord> {
+  constructor(onResult: (result: ResultRecord) => void) {
+    super(
+      {
+        header: { type: 'result-header', schema: resultHeaderSchema },
+        record: { type: 'result', schema: resultSchema },
+      },
+      onResult,
+    );
   }
 }
 
