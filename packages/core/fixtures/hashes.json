@@ -1,0 +1,38 @@
+[
+  {
+    "name": "empty file",
+    "text": "",
+    "times": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "name": "short",
+    "text": "abc",
+    "times": 1,
+    "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+  },
+  {
+    "name": "one million letters",
+    "text": "a",
+    "times": 1000000,
+    "sha256": "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"
+  },
+  {
+    "name": "accents, Arabic and emoji",
+    "text": "été صورة 😀\n",
+    "times": 1,
+    "sha256": "e627a5710fc1077a19b1ca505176f95bd7c3aae1e9c15ebfe0dfa9bfc231c41c"
+  },
+  {
+    "name": "exactly 1 MiB, a common buffer size",
+    "text": "0123456789abcdef",
+    "times": 65536,
+    "sha256": "aca1cd027e979588d14b877b7b0cb8585ad9fec599eb45801992ee5382b3760f"
+  },
+  {
+    "name": "larger than a 1 MiB buffer",
+    "text": "FileTwin\n",
+    "times": 300001,
+    "sha256": "e734a97dd2809c70cad401d7c65d5e26eca94e7386675ce67e133fb459c52143"
+  }
+]

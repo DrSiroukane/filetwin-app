@@ -1,0 +1,170 @@
+{
+  "phone": {
+    "header": {
+      "type": "header",
+      "format": "1.0",
+      "app": "mobile/0.1.0",
+      "deviceName": "Test phone",
+      "scannedAt": "2026-12-17T18:00:00Z",
+      "hashAlgorithm": "sha256",
+      "scope": ["DCIM", "Pictures"],
+      "complete": true,
+      "partialAccess": false
+    },
+    "files": [
+      {
+        "type": "file",
+        "volume": "external_primary",
+        "path": "DCIM/Camera/renamed.jpg",
+        "size": 100,
+        "hash": "559aead08264d5795d3909718cdd05abd49572e84fe55590eef31a88a08fdffd"
+      },
+      {
+        "type": "file",
+        "volume": "external_primary",
+        "path": "DCIM/Camera/three-copies.jpg",
+        "size": 200,
+        "hash": "df7e70e5021544f4834bbee64a9e3789febc4be81470df629cad6ddb03320a5c"
+      },
+      {
+        "type": "file",
+        "volume": "external_primary",
+        "path": "DCIM/Camera/IMG_0001.jpg",
+        "size": 300,
+        "hash": "6b23c0d5f35d1b11f9b683f0b0a617355deb11277d91ae091d399c655b87940d"
+      },
+      {
+        "type": "file",
+        "volume": "external_primary",
+        "path": "DCIM/Camera/only-on-phone.jpg",
+        "size": 400,
+        "hash": "3f39d5c348e5b79d06e842c114e6cc571583bbf44e4b0ebfda1a01ec05745d43"
+      },
+      {
+        "type": "file",
+        "volume": "external_primary",
+        "path": "DCIM/Camera/unread-on-phone.jpg",
+        "size": 500,
+        "unread": "original-unavailable"
+      },
+      {
+        "type": "file",
+        "volume": "external_primary",
+        "path": "DCIM/Camera/unread-on-computer.jpg",
+        "size": 600,
+        "hash": "f67ab10ad4e4c53121b6a5fe4da9c10ddee905b978d3788d2723d7bfacbe28a9"
+      },
+      {
+        "type": "file",
+        "volume": "external_primary",
+        "path": "DCIM/Camera/unread-but-copied.jpg",
+        "size": 700,
+        "hash": "333e0a1e27815d0ceee55c473fe3dc93d56c63e3bee2b3b4aee8eed6d70191a3"
+      },
+      {
+        "type": "file",
+        "volume": "external_primary",
+        "path": "DCIM/Camera/empty.jpg",
+        "size": 0,
+        "unread": "empty"
+      }
+    ]
+  },
+  "computer": {
+    "hashAlgorithm": "sha256",
+    "scope": ["D:/Photos", "E:/Backup"],
+    "complete": true,
+    "files": [
+      {
+        "volume": "disk-1",
+        "path": "Photos/Holiday/beach.jpg",
+        "size": 100,
+        "hash": "559aead08264d5795d3909718cdd05abd49572e84fe55590eef31a88a08fdffd"
+      },
+      {
+        "volume": "disk-1",
+        "path": "Photos/b1.jpg",
+        "size": 200,
+        "hash": "df7e70e5021544f4834bbee64a9e3789febc4be81470df629cad6ddb03320a5c"
+      },
+      {
+        "volume": "disk-1",
+        "path": "Photos/old/b2.jpg",
+        "size": 200,
+        "hash": "df7e70e5021544f4834bbee64a9e3789febc4be81470df629cad6ddb03320a5c"
+      },
+      {
+        "volume": "disk-1",
+        "path": "Backup/b3.jpg",
+        "size": 200,
+        "hash": "df7e70e5021544f4834bbee64a9e3789febc4be81470df629cad6ddb03320a5c"
+      },
+      {
+        "volume": "disk-1",
+        "path": "Photos/IMG_0001.jpg",
+        "size": 300,
+        "hash": "9464e5d3455440d1f57515ce89ee4eb804049340745fecb8c48f46d7a0e18f65"
+      },
+      {
+        "volume": "disk-1",
+        "path": "Photos/unread-on-phone.jpg",
+        "size": 500
+      },
+      {
+        "volume": "disk-1",
+        "path": "Photos/cloud.jpg",
+        "size": 600,
+        "unread": "cloud-only"
+      },
+      {
+        "volume": "disk-1",
+        "path": "Photos/locked.jpg",
+        "size": 700,
+        "unread": "permission-denied"
+      },
+      {
+        "volume": "disk-1",
+        "path": "Photos/g.jpg",
+        "size": 700,
+        "hash": "333e0a1e27815d0ceee55c473fe3dc93d56c63e3bee2b3b4aee8eed6d70191a3"
+      },
+      {
+        "volume": "disk-1",
+        "path": "Photos/empty.txt",
+        "size": 0
+      }
+    ]
+  },
+  "expected": [
+    {
+      "result": "identical",
+      "copies": ["Photos/Holiday/beach.jpg"]
+    },
+    {
+      "result": "identical",
+      "copies": ["Photos/b1.jpg", "Photos/old/b2.jpg", "Backup/b3.jpg"]
+    },
+    {
+      "result": "not-found"
+    },
+    {
+      "result": "not-found"
+    },
+    {
+      "result": "not-checked",
+      "reason": "phone-file-unread"
+    },
+    {
+      "result": "not-checked",
+      "reason": "computer-files-unread"
+    },
+    {
+      "result": "identical",
+      "copies": ["Photos/g.jpg"]
+    },
+    {
+      "result": "not-checked",
+      "reason": "empty-file"
+    }
+  ]
+}

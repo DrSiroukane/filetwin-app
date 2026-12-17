@@ -1,0 +1,5 @@
+{"type":"header","format":"1.3","app":"mobile/0.1.0","deviceName":"Test phone","scannedAt":"2026-12-17T18:00:00Z","hashAlgorithm":"sha256","scope":["DCIM","Pictures"],"complete":true,"partialAccess":false,"colour":"blue"}
+{"type":"file","volume":"external_primary","path":"DCIM/Camera/IMG_0001.jpg","size":4182201,"modifiedAt":"2026-05-02T10:11:12Z","mime":"image/jpeg","hash":"55c64d0fcd6f9d5f7c828093857e3fdfda68478bb4e9bd24d481ef391c7804e8","capturedAt":"2026-05-02T10:11:12","width":4000,"height":3000,"rating":5}
+{"type":"file","volume":"external_primary","path":"DCIM/Camera/VID_0002 été صورة 😀.mp4","size":90412233,"modifiedAt":"2026-05-02T10:15:00Z","mime":"video/mp4","durationMs":42000,"unread":"asleep"}
+{"type":"note","text":"hello"}
+{"type":"end","files":2}

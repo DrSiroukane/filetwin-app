@@ -1,0 +1,14 @@
+{
+  "newer-major": "unsupported-version",
+  "missing-end": "damaged",
+  "wrong-count": "damaged",
+  "data-after-end": "damaged",
+  "negative-size": "invalid-record",
+  "malformed-hash": "invalid-record",
+  "short-hash": "invalid-record",
+  "hash-and-unread": "invalid-record",
+  "unknown-record": "invalid-record",
+  "no-header": "not-a-report",
+  "cut-off": "damaged",
+  "other-file": "not-a-report"
+}
