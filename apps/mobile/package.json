@@ -1,0 +1,32 @@
+{
+  "name": "@filetwin/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "main": "index.ts",
+  "scripts": {
+    "start": "expo start --dev-client",
+    "android": "expo run:android",
+    "prebuild": "expo prebuild --platform android --clean",
+    "typecheck": "tsc --noEmit && tsc -p test/tsconfig.json",
+    "test": "vitest run",
+    "test:kotlin": "node scripts/gradle.mjs :media-scanner:testDebugUnitTest --rerun && vitest run --config vitest.android.config.mts test/kotlin-report.test.ts",
+    "test:emulator": "vitest run --config vitest.android.config.mts test/emulator.test.ts",
+    "apk": "node scripts/build-apk.mjs"
+  },
+  "dependencies": {
+    "@filetwin/core": "workspace:*",
+    "expo": "~58.1.4",
+    "expo-build-properties": "~58.0.12",
+    "expo-dev-client": "~58.0.23",
+    "expo-keep-awake": "~58.0.4",
+    "expo-sharing": "~58.0.24",
+    "react": "19.3.0",
+    "react-native": "0.88.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/react": "~19.3.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  }
+}

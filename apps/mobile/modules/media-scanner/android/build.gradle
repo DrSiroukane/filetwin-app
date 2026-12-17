@@ -1,0 +1,26 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.filetwin'
+version = '0.1.0'
+
+android {
+  namespace "com.filetwin.scanner"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+}
+
+android.testOptions.unitTests.all {
+  // The test data shared with packages/core
+  systemProperty 'fixtures', file('../../../../../packages/core/fixtures').path
+  systemProperty 'output', layout.buildDirectory.dir('test-reports').get().asFile.path
+}
+
+dependencies {
+  testImplementation 'junit:junit:4.13.2'
+  testImplementation 'org.json:json:20250517'
+}

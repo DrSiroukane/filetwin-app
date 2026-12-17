@@ -8,7 +8,8 @@
   },
   "scripts": {
     "check": "biome check . && pnpm -r run typecheck && pnpm -r run test",
-    "fix": "biome check --write ."
+    "fix": "biome check --write .",
+    "compare": "tsx tools/compare-report.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",

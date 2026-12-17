@@ -1,6 +1,39 @@
 {
-  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
-  "files": { "includes": ["**", "!spikes", "!**/*.md", "!packages/core/fixtures/reports"] },
-  "formatter": { "indentStyle": "space", "lineWidth": 100 },
-  "javascript": { "formatter": { "quoteStyle": "single" } }
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "files": {
+    "includes": [
+      "**",
+      "!spikes",
+      "!**/*.md",
+      "!packages/core/fixtures/reports",
+      "!pnpm-lock.yaml",
+      "!pnpm-workspace.yaml",
+      "!apps/mobile/android"
+    ]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "lineWidth": 100
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single"
+    }
+  },
+  "linter": {
+    "rules": {
+      "correctness": {
+        "noReactNativeRawText": {
+          "level": "error",
+          "options": {
+            "skip": ["Body", "Notice", "Success"]
+          }
+        }
+      }
+    }
+  }
 }

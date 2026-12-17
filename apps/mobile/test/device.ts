@@ -1,0 +1,95 @@
+// Drives the app on an emulator through adb, as a user would.
+import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+const sdkAdb = join(process.env.LOCALAPPDATA ?? '', 'Android/Sdk/platform-tools/adb.exe');
+const ADB = existsSync(sdkAdb) ? sdkAdb : 'adb';
+export const APP = 'com.filetwin.app';
+
+interface Options {
+  input?: string;
+  allowFailure?: boolean;
+}
+
+export function adbBytes(args: string[], { input, allowFailure = false }: Options = {}): Buffer {
+  const result = spawnSync(ADB, args, { input, maxBuffer: 1 << 28 });
+  if (result.error) throw result.error;
+  if (result.status !== 0 && !allowFailure) {
+    throw new Error(`adb ${args.join(' ')}\n${result.stderr}${result.stdout}`);
+  }
+  return result.stdout;
+}
+export const adb = (args: string[], options?: Options) => adbBytes(args, options).toString('utf8');
+export const shell = (command: string, options?: Options) => adb(['shell', command], options);
+
+/** These tests add files and reset the app, so they must never run on a real phone. */
+export function requireEmulator() {
+  if (!shell('getprop ro.hardware').includes('ranchu')) {
+    throw new Error('Run these tests on an emulator only.');
+  }
+}
+
+const ENTITIES: Record<string, string> = { quot: '"', apos: "'", lt: '<', gt: '>', amp: '&' };
+const decode = (text: string) =>
+  text.replace(/&(?:#(\d+)|(\w+));/g, (whole, code, name) =>
+    code ? String.fromCodePoint(Number(code)) : (ENTITIES[name] ?? whole),
+  );
+
+/** Everything on the screen that has a text or a description, with its centre. */
+export function screen() {
+  // Removed first, because a failed dump would leave the previous screen there.
+  shell('rm -f /data/local/tmp/ui.xml; uiautomator dump /data/local/tmp/ui.xml', {
+    allowFailure: true,
+  });
+  const xml = shell('cat /data/local/tmp/ui.xml', { allowFailure: true });
+  return [...xml.matchAll(/<node [^>]*>/g)]
+    .map(([node]) => {
+      const value = (name: string) =>
+        decode(node.match(new RegExp(` ${name}="([^"]*)"`))?.[1] ?? '');
+      const [x1 = 0, y1 = 0, x2 = 0, y2 = 0] = value('bounds').match(/\d+/g)?.map(Number) ?? [];
+      return {
+        text: value('text') || value('content-desc'),
+        x: (x1 + x2) / 2,
+        y: (y1 + y2) / 2,
+      };
+    })
+    .filter((node) => node.text);
+}
+
+type Wanted = string | RegExp;
+const find = (wanted: Wanted) =>
+  screen().find(({ text }) => (wanted instanceof RegExp ? wanted.test(text) : text === wanted));
+
+export async function waitFor(wanted: Wanted, seconds = 20) {
+  const deadline = Date.now() + seconds * 1000;
+  do {
+    const found = find(wanted);
+    if (found) return found;
+    await sleep(300);
+  } while (Date.now() < deadline);
+  const visible = screen().map((node) => node.text);
+  throw new Error(`Not on the screen: ${wanted}\nVisible:\n${visible.join('\n')}`);
+}
+
+const swipe = (from: number, to: number) => shell(`input swipe 540 ${from} 540 ${to} 250`);
+
+export function scrollToTop() {
+  for (let i = 0; i < 3; i++) swipe(700, 2000);
+}
+
+/** Taps something, scrolling down to find it if needed. */
+export async function tap(wanted: Wanted) {
+  for (let i = 0; i < 8; i++) {
+    const found = find(wanted);
+    // Lower than this, the tap could land on Android's navigation bar.
+    if (found && found.y < 2200) {
+      shell(`input tap ${Math.round(found.x)} ${Math.round(found.y)}`);
+      return;
+    }
+    if (i > 0) swipe(1600, 900);
+    await sleep(500);
+  }
+  await waitFor(wanted, 0);
+}
