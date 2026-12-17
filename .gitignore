@@ -1,0 +1,20 @@
+node_modules/
+dist/
+build/
+.gradle/
+.kotlin/
+.cxx/
+local.properties
+*.apk
+*.aab
+*.jks
+*.keystore
+.env*
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Spike input and output can contain personal file names
+/spikes/*/samples/
+/spikes/*/results/
