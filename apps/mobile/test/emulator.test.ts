@@ -3,6 +3,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { gzipSync } from 'node:zlib';
+import { compare, type PhoneScan, type ReportHeader, writeResult } from '@filetwin/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { APP, adb, adbBytes, requireEmulator, scrollToTop, shell, tap, waitFor } from './device';
 import { photo } from './photo';
@@ -23,6 +25,23 @@ function put(name: string, content: Buffer) {
 const refreshMediaStore = () =>
   shell('content call --uri content://media --method scan_volume --arg external_primary');
 const open = () => shell(`am start -W -n ${APP}/.MainActivity`);
+
+/** Real data, because the emulator reads an empty file faster than Android can free memory. */
+const realFile = (path: string, megabytes: number) =>
+  shell(`dd if=/dev/urandom of=${path} bs=1048576 count=${megabytes} 2>/dev/null`);
+
+/**
+ * Makes scans read at most this many MB per second, or as fast as normal. See Scanner.kt. The app
+ * can only read the file if others may.
+ */
+function readSpeed(megabytes: number | null) {
+  const file = `/storage/emulated/0/Android/data/${APP}/files/test-read-speed`;
+  shell(
+    megabytes === null
+      ? `rm -f ${file}`
+      : `mkdir -p ${file.replace(/\/[^/]+$/, '')} && echo ${megabytes * 1_000_000} > ${file} && chmod 664 ${file}`,
+  );
+}
 
 /** SHA-256 of every test file, calculated on the phone outside the app. */
 function realHashes() {
@@ -67,10 +86,10 @@ beforeAll(() => {
   put('edited.jpg', photo('before'));
   put('deleted.jpg', photo('deleted'));
   put('empty.jpg', Buffer.alloc(0));
-  // Not real videos, but Android lists them as videos. The huge one takes no space, and takes long
-  // enough to read that the scan can be interrupted.
-  shell(`dd if=/dev/urandom of=${FOLDER}/large.mp4 bs=1048576 count=300 2>/dev/null`);
-  shell(`truncate -s 900G ${FOLDER}/huge.mp4`);
+  // Not real videos, but Android lists them as videos. Reading the large one at 10 MB/s takes long
+  // enough to interrupt the scan.
+  realFile(`${FOLDER}/large.mp4`, 300);
+  realFile(`${FOLDER}/huge.mp4`, 1000);
   refreshMediaStore();
 });
 
@@ -103,6 +122,7 @@ it('asks once for photos, videos and locations', async () => {
 });
 
 it('BR-SCAN-01: a stopped scan gives an incomplete report', async () => {
+  readSpeed(10);
   await tap('Start scan');
   // Android asks about notifications only the first time.
   await tap('Allow');
@@ -118,7 +138,7 @@ it('BR-SCAN-01: a stopped scan gives an incomplete report', async () => {
   expect(files).toHaveLength(9);
   expect(files.filter((file) => file.hash).length).toBeGreaterThan(0);
   expect(files.find((file) => file.path.endsWith('huge.mp4'))).toMatchObject({
-    size: 900 * 1024 ** 3,
+    size: 1000 * 1048576,
     unread: 'not-reached',
   });
 });
@@ -128,6 +148,7 @@ it('BR-SCAN-01: continues after the app is killed', async () => {
   await tap('Continue scan');
   await sleep(3000);
   shell(`am force-stop ${APP}; rm ${FOLDER}/huge.mp4`);
+  readSpeed(null);
   refreshMediaStore();
   open();
   await waitFor('Continue scan');
@@ -182,7 +203,8 @@ it('BR-SCAN-04: reads only what changed, unless asked to read everything', async
 
 it('survives a photo that is deleted during the scan', async () => {
   // Read first, and slow enough to delete another file meanwhile.
-  shell(`truncate -s 40G ${FOLDER}/a-slow.mp4`);
+  realFile(`${FOLDER}/a-slow.mp4`, 400);
+  readSpeed(20);
   put('vanishing.jpg', photo('vanishing'));
   refreshMediaStore();
   scrollToTop();
@@ -195,7 +217,124 @@ it('survives a photo that is deleted during the scan', async () => {
   expect(find('a-slow.mp4')?.hash).toBeDefined();
   expect(find('vanishing.jpg')).toMatchObject({ unread: 'read-error' });
   shell(`rm ${FOLDER}/a-slow.mp4`);
+  readSpeed(null);
   refreshMediaStore();
+});
+
+describe('results from the computer', () => {
+  const DOWNLOADS = '/storage/emulated/0/Download';
+  const header = { app: 'desktop/test', comparedAt: '2026-12-17T21:00:00Z', searched: [] };
+
+  /** What the desktop app would write if these files were also on the computer. */
+  function resultsFor(
+    phone: PhoneScan & { header: ReportHeader },
+    copied: (path: string) => boolean,
+  ) {
+    const files = phone.files
+      .filter((file) => file.hash && copied(file.path))
+      .map(({ path, size, hash = '' }) => ({
+        ...{ volume: 'disk', path: `D:\\Copies\\${path.split('/').pop()}`, size, hash },
+        ...{ drive: 'Backup (D:)', seenAt: '2026-12-17T20:00:00Z' },
+      }));
+    const scan = { hashAlgorithm: 'sha256', complete: true, scope: [], files };
+    const lines = writeResult({ ...header, phone: phone.header }, compare(phone, scan));
+    return gzipSync([...lines].join(''));
+  }
+  function download(name: string, content: Buffer) {
+    writeFileSync(join(local, 'file'), content);
+    adb(['push', join(local, 'file'), `${DOWNLOADS}/${name}`]);
+    refreshMediaStore();
+  }
+  async function choose(name: string) {
+    await tap(/^Open (newer )?results$/);
+    await waitFor(name);
+    // A single tap chooses the file in Android's own file list.
+    await tap(name);
+  }
+  afterAll(() => {
+    shell(`rm -f ${DOWNLOADS}/results-*`);
+    refreshMediaStore();
+  });
+
+  it('shows the same totals as the computer, and where each copy is', async () => {
+    const report = await exportReport();
+    const identical = report.files.filter(
+      (file) => file.hash && /located|plain|large/.test(file.path),
+    );
+    expect(identical).toHaveLength(3);
+    const isCopied = (path: string) => identical.some((file) => file.path === path);
+    download('results-1.filetwin.gz', resultsFor(report, isCopied));
+    await choose('results-1.filetwin.gz');
+
+    await waitFor('Identical: 3 files');
+    await waitFor('Not checked: 1 file');
+    // Two files of earlier tests were removed after the scan, and are left out.
+    await waitFor(`Not found: ${report.files.length - 6} files`);
+    await waitFor(/^2 files from the results are no longer on this phone/);
+    await tap(/large\.mp4/);
+    await waitFor('D:\\Copies\\large.mp4');
+    await tap('Close');
+    await tap(/located\.jpg/);
+    await tap('Open in gallery');
+    await sleep(4000);
+    expect(shell('dumpsys activity activities | grep topResumedActivity')).not.toContain(APP);
+    open();
+    await tap('Close');
+  });
+
+  it('leaves out a file that was removed, and marks one that was edited', async () => {
+    shell(`rm ${FOLDER}/plain.jpg`);
+    put('located.jpg', photo('edited after the comparison'));
+    refreshMediaStore();
+    shell('input keyevent KEYCODE_HOME');
+    await sleep(1000);
+    open();
+    await waitFor('Identical: 1 file');
+    await waitFor('Changed: 1 file');
+    await waitFor(/^3 files from the results are no longer on this phone/);
+  });
+
+  it('keeps the previous results when another file is wrong', async () => {
+    shell('input keyevent KEYCODE_BACK');
+    await waitFor('FileTwin');
+    download('results-2.txt', Buffer.from('not results'));
+    await choose('results-2.txt');
+    await waitFor(/^This file is damaged, or is not from FileTwin/);
+    shell(`am force-stop ${APP}`);
+    open();
+    await tap('Show results');
+    await waitFor('Identical: 1 file');
+  });
+
+  it('explains when it may not open a shared file', async () => {
+    // adb can't give the app access to the file, so this only tests the refusal. Sharing from
+    // another app has to be tried on a real phone.
+    download('results-3.filetwin.gz', Buffer.from('x'));
+    const id = shell(
+      `content query --uri content://media/external/downloads --projection _id --where "_display_name='results-3.filetwin.gz'"`,
+    ).match(/_id=(\d+)/)?.[1];
+    shell(
+      `am start -a android.intent.action.SEND -t application/gzip --eu android.intent.extra.STREAM content://media/external/downloads/${id} -n ${APP}/.MainActivity`,
+    );
+    await waitFor(/^FileTwin was not allowed to open this file/);
+  });
+
+  it('opens 50,000 results quickly enough', async () => {
+    const { header: phone } = await exportReport();
+    const files = Array.from({ length: 50_000 }, (_, i) => ({
+      ...{ type: 'file' as const, volume: 'external_primary', path: `DCIM/other/${i} 😀.jpg` },
+      ...{ size: i + 1, hash: i.toString(16).padStart(64, '0') },
+    }));
+    download(
+      'results-4.filetwin.gz',
+      resultsFor({ header: phone, files }, () => true),
+    );
+    await choose('results-4.filetwin.gz');
+    const started = Date.now();
+    await waitFor(/^None of these files are on this phone/, 60);
+    console.log(`Opened 50,000 results in about ${Math.round((Date.now() - started) / 1000)} s`);
+    await tap('Back');
+  });
 });
 
 describe('in the background', () => {
@@ -212,8 +351,11 @@ describe('in the background', () => {
     throw new Error(`It did not happen. Notifications:\n${notifications()}`);
   }
   /** Starts a scan that takes a while, and leaves the app. */
-  async function startAndLeave(size = '40G') {
-    shell(`rm -f ${slow}; truncate -s ${size} ${slow}`);
+  /** At the default speed, a scan lasts about 100 seconds. */
+  async function startAndLeave(megabytesPerSecond = 10) {
+    shell(`rm -f ${slow}`);
+    realFile(slow, 1000);
+    readSpeed(megabytesPerSecond);
     refreshMediaStore();
     open();
     scrollToTop();
@@ -226,12 +368,13 @@ describe('in the background', () => {
     shell(
       'dumpsys battery reset; cmd thermalservice reset; input keyevent KEYCODE_WAKEUP; device_config delete activity_manager data_sync_fgs_timeout_duration',
     );
+    readSpeed(null);
     shell(`rm -f ${slow}`);
     refreshMediaStore();
   });
 
   it('finishes with the screen off, and says so', async () => {
-    await startAndLeave();
+    await startAndLeave(100);
     shell('input keyevent KEYCODE_SLEEP');
     await until(() => notifications().includes('Scan finished'));
     expect(notifications()).toMatch(/Ready to compare: \d+/);
@@ -242,7 +385,7 @@ describe('in the background', () => {
   });
 
   it('BR-PRIV-04: shows no file names in the notification', async () => {
-    await startAndLeave('900G');
+    await startAndLeave();
     expect(notifications()).not.toMatch(/a-slow|\.jpg|\.mp4/);
   });
 
@@ -262,7 +405,7 @@ describe('in the background', () => {
   });
 
   it('pauses when the battery is low', async () => {
-    await startAndLeave('900G');
+    await startAndLeave();
     shell('dumpsys battery unplug; dumpsys battery set level 10');
     await until(() => notifications().includes('Scan paused'), 30);
     shell('dumpsys battery reset');
@@ -271,7 +414,7 @@ describe('in the background', () => {
   });
 
   it('waits while the phone is too hot', async () => {
-    await startAndLeave('900G');
+    await startAndLeave();
     shell('cmd thermalservice override-status 3');
     await until(() => notifications().includes('Waiting for the phone to cool down'), 20);
     shell('cmd thermalservice reset');
@@ -282,7 +425,7 @@ describe('in the background', () => {
     shell('device_config put activity_manager data_sync_fgs_timeout_duration 15000');
     // The limit is read when a scan starts, so this one is stopped first.
     shell(`am force-stop ${APP}`);
-    await startAndLeave('900G');
+    await startAndLeave();
     await until(() => notifications().includes('Scan paused'), 60);
     expect(shell(`pidof ${APP}`).trim()).not.toBe('');
     open();

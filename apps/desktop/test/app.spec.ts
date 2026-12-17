@@ -1,6 +1,8 @@
 // Uses the built app as a person would. Only the system's file dialogs are replaced.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { gunzipSync } from 'node:zlib';
+import { ResultReader } from '@filetwin/core';
 import { _electron, type ElectronApplication, expect, type Page, test } from '@playwright/test';
 import { phoneFile, reportBytes, temporaryFolder } from './helpers';
 
@@ -150,6 +152,18 @@ test('saves the results', async () => {
   await page.getByRole('button', { name: 'Save as table' }).click();
   await expect(page.getByRole('status')).toContainText(path);
   expect(readFileSync(path, 'utf8').split('\r\n')).toHaveLength(FILES + 4);
+});
+
+test('saves the results for the phone', async () => {
+  const path = data.path('results.filetwin.gz');
+  await choose(path);
+  await page.getByRole('button', { name: 'Save for phone' }).click();
+  await expect(page.getByRole('status')).toContainText('open it in FileTwin there');
+  let records = 0;
+  const reader = new ResultReader(() => records++);
+  reader.push(gunzipSync(readFileSync(path)).toString('utf8'));
+  expect(reader.finish().phone.deviceName).toBe('Test phone');
+  expect(records).toBe(FILES + 2);
 });
 
 test('BR-SAFE-02: never says that a file is safe to delete', async () => {

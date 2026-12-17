@@ -3,7 +3,7 @@
     "name": "FileTwin",
     "slug": "filetwin",
     "scheme": "filetwin",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "platforms": ["android"],
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -26,7 +26,38 @@
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.SYSTEM_ALERT_WINDOW"
       ],
-      "versionCode": 2
+      "versionCode": 3,
+      "intentFilters": [
+        {
+          "action": "SEND",
+          "category": ["DEFAULT"],
+          "data": [
+            {
+              "mimeType": "application/gzip"
+            },
+            {
+              "mimeType": "application/x-gzip"
+            },
+            {
+              "mimeType": "application/octet-stream"
+            }
+          ]
+        },
+        {
+          "action": "VIEW",
+          "category": ["DEFAULT"],
+          "data": [
+            {
+              "scheme": "content",
+              "mimeType": "application/gzip"
+            },
+            {
+              "scheme": "content",
+              "mimeType": "application/x-gzip"
+            }
+          ]
+        }
+      ]
     },
     "plugins": [
       [

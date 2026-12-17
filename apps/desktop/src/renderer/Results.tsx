@@ -75,9 +75,10 @@ function Comparison({ summary, state, run }: { summary: Summary; state: State; r
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<'path' | 'size' | 'date'>('path');
   const [selected, setSelected] = useState<number | null>(null);
-  const [saved, setSaved] = useState<string | null>(null);
+  const [saved, setSaved] = useState<{ kind: 'phone' | 'csv'; path: string | null } | null>(null);
 
-  const saveTable = () => run(async () => setSaved(await window.filetwin.exportResults('csv')));
+  const exportAs = (kind: 'phone' | 'csv') => () =>
+    run(async () => setSaved({ kind, path: await window.filetwin.exportResults(kind) }));
 
   return (
     <>
@@ -129,14 +130,17 @@ function Comparison({ summary, state, run }: { summary: Summary; state: State; r
             </select>
           </label>
           <span className="spacer" />
-          {/* "Save for phone" comes with the mobile app's task 07, which will open that file. */}
-          <button type="button" className="secondary" onClick={saveTable}>
+          <button type="button" className="secondary" onClick={exportAs('phone')}>
+            Save for phone
+          </button>
+          <button type="button" className="secondary" onClick={exportAs('csv')}>
             Save as table
           </button>
         </div>
-        {saved && (
+        {saved?.path && (
           <p className="success" role="status">
-            Saved as {saved}
+            Saved as {saved.path}
+            {saved.kind === 'phone' && '. Copy it to your phone and open it in FileTwin there.'}
           </p>
         )}
         <div className="split">

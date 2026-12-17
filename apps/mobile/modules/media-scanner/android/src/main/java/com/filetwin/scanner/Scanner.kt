@@ -32,7 +32,7 @@ internal enum class StopReason(val code: String) {
 /** One per process, so that reloading the JavaScript never starts a second scan. */
 internal class Scanner private constructor(context: Context) {
   private val context = context.applicationContext
-  private val library = MediaLibrary(this.context)
+  val library = MediaLibrary(this.context)
   private val database = ScanDatabase(this.context)
 
   private val conditions = PhoneConditions(this.context)
@@ -122,12 +122,14 @@ internal class Scanner private constructor(context: Context) {
     }
 
     val buffer = ByteArray(1 shl 20)
+    val pace = Pace(testReadSpeed() ?: DEFAULT_READ_SPEED)
     pending.forEachIndexed { index, media ->
       stopIfRequested()
       report(index, bytesDone)
       var read = 0L
       readAndSave(media, buffer, onStart = { read = 0 }) { count ->
         stopIfRequested()
+        pace.add(count)
         read += count
         report(index, bytesDone + read)
       }
@@ -163,6 +165,23 @@ internal class Scanner private constructor(context: Context) {
     } catch (_: IOException) {
       database.saveUnread(media, Unread.READ_ERROR)
     }
+  }
+
+  /**
+   * A lower speed for the emulator tests, which need scans that take a while. Only adb can create
+   * this file, in the app's own folder, and it can only make reading slower.
+   */
+  private fun testReadSpeed(): Long? {
+    val file = context.getExternalFilesDir(null)?.resolve("test-read-speed") ?: return null
+    if (!file.exists()) return null
+    val speed = try {
+      file.readText().trim().toLongOrNull()
+    } catch (error: java.io.IOException) {
+      android.util.Log.w("FileTwin", "Can't read ${file.path}: $error")
+      null
+    }
+    android.util.Log.i("FileTwin", "Test read speed: $speed")
+    return speed?.takeIf { it in 1..DEFAULT_READ_SPEED }
   }
 
   private fun stopIfRequested() {
@@ -222,6 +241,7 @@ internal class Scanner private constructor(context: Context) {
   companion object {
     private const val UPDATE_INTERVAL_MS = 250L
     private const val COOLING_CHECK_MS = 2_000L
+    private const val DEFAULT_READ_SPEED = 1_000_000_000L
     @Volatile private var instance: Scanner? = null
 
     fun get(context: Context): Scanner = instance ?: synchronized(this) {

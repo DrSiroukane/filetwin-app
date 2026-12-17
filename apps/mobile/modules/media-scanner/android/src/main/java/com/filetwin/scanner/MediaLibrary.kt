@@ -6,7 +6,9 @@ import android.Manifest.permission.READ_MEDIA_VIDEO
 import android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
 import android.content.ContentUris
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.media.ExifInterface
 import android.net.Uri
 import android.os.Bundle
@@ -15,8 +17,12 @@ import android.provider.MediaStore
 import android.provider.MediaStore.Files.FileColumns
 import android.system.Os
 import android.system.OsConstants
+import android.util.Base64
+import android.util.Size
+import java.io.ByteArrayOutputStream
 import java.io.FileInputStream
 import java.io.FileNotFoundException
+import java.io.IOException
 
 internal enum class Access { FULL, PARTIAL, NONE }
 
@@ -91,6 +97,31 @@ internal class MediaLibrary(private val context: Context) {
     }
   }
 
+  private fun uriOf(volume: String, mediaId: Long, isVideo: Boolean): Uri = ContentUris.withAppendedId(
+    if (isVideo) MediaStore.Video.Media.getContentUri(volume)
+    else MediaStore.Images.Media.getContentUri(volume),
+    mediaId,
+  )
+
+  /** A small picture as a data address, or null if Android can't make one. */
+  fun thumbnail(volume: String, mediaId: Long, isVideo: Boolean): String? = try {
+    val bitmap = resolver.loadThumbnail(uriOf(volume, mediaId, isVideo), Size(THUMBNAIL, THUMBNAIL), null)
+    val bytes = ByteArrayOutputStream()
+    bitmap.compress(Bitmap.CompressFormat.JPEG, 75, bytes)
+    bitmap.recycle()
+    "data:image/jpeg;base64," + Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
+  } catch (_: IOException) {
+    null
+  }
+
+  /** Opens a photo or video in the user's own gallery app. */
+  fun show(volume: String, mediaId: Long, isVideo: Boolean) {
+    val intent = Intent(Intent.ACTION_VIEW)
+      .setDataAndType(uriOf(volume, mediaId, isVideo), if (isVideo) "video/*" else "image/*")
+      .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    context.startActivity(intent)
+  }
+
   /**
    * Hashes the original bytes (BR-SCAN-02). Throws UnsupportedOperationException if Android won't
    * give them, which happens without the location permission.
@@ -103,10 +134,7 @@ internal class MediaLibrary(private val context: Context) {
     buffer: ByteArray,
     onBytes: (Int) -> Unit,
   ): ReadMedia {
-    val collection =
-      if (isVideo) MediaStore.Video.Media.getContentUri(volume)
-      else MediaStore.Images.Media.getContentUri(volume)
-    val uri = MediaStore.setRequireOriginal(ContentUris.withAppendedId(collection, mediaId))
+    val uri = MediaStore.setRequireOriginal(uriOf(volume, mediaId, isVideo))
     openOriginal(uri, mime).use { file ->
       val before = Os.fstat(file.fileDescriptor)
       val content = sha256(FileInputStream(file.fileDescriptor), buffer, onBytes)
@@ -132,6 +160,10 @@ internal class MediaLibrary(private val context: Context) {
       ?.let(::exifDateToIso)
   } catch (_: Exception) {
     null // The date is only a hint, and many images have none.
+  }
+
+  private companion object {
+    const val THUMBNAIL = 192
   }
 }
 

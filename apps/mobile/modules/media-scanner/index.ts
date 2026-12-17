@@ -29,6 +29,17 @@ export interface Status {
   lastScan: { startedAt: number; complete: boolean; partialAccess: boolean } | null;
 }
 
+/** The phone's photos and videos now, as lists of the same length. */
+export interface CurrentFiles {
+  volumes: string[];
+  paths: string[];
+  sizes: number[];
+  /** Seconds since 1970. */
+  modified: number[];
+  ids: number[];
+  videos: boolean[];
+}
+
 declare class MediaScanner extends NativeModule<{
   change(event: Pick<Status, 'progress'>): void;
 }> {
@@ -40,6 +51,23 @@ declare class MediaScanner extends NativeModule<{
   createReport(appVersion: string): Promise<string>;
   /** Returns where the report was saved, such as Download/FileTwin/name. */
   saveToDownloads(uri: string): Promise<string>;
+
+  hasResults(): boolean;
+  /** Stores a results file as a candidate, which must be read before it is kept. */
+  importResults(uri: string): Promise<void>;
+  openResults(isCandidate: boolean): Promise<void>;
+  /** The next piece of the open results, or null at the end. */
+  readResults(): Promise<string | null>;
+  keepResults(): Promise<void>;
+  discardResults(): Promise<void>;
+  /** The address of a file that another app opened or shared with this one, only once. */
+  takeSharedFile(): string | null;
+
+  /** Null without access to photos and videos. */
+  getCurrentFiles(): Promise<CurrentFiles | null>;
+  /** A small JPEG as a data address, or null if there is none. */
+  getThumbnail(volume: string, id: number, isVideo: boolean): Promise<string | null>;
+  showInGallery(volume: string, id: number, isVideo: boolean): void;
 }
 
 export default requireNativeModule<MediaScanner>('MediaScanner');

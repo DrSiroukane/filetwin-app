@@ -8,6 +8,7 @@ export const colors = {
   muted: '#5B6875',
   accent: '#0B63CE',
   track: '#DDE5EE',
+  accentPage: '#E6F0FC',
   warning: '#8A4B00',
   warningPage: '#FFF4E0',
   success: '#14532D',

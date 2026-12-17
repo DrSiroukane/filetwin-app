@@ -1,14 +1,20 @@
 package com.filetwin.scanner
 
+import android.content.Intent
 import android.net.Uri
 import expo.modules.kotlin.exception.Exceptions
+import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 
 class MediaScannerModule : Module() {
   private val scanner: Scanner
     get() = Scanner.get(appContext.reactContext ?: throw Exceptions.ReactContextLost())
+
+  private val results by lazy { ResultsFile(checkNotNull(appContext.reactContext)) }
 
   private val onChange: () -> Unit = { sendEvent("change", progress()) }
 
@@ -34,6 +40,63 @@ class MediaScannerModule : Module() {
     AsyncFunction("saveToDownloads") { uri: String ->
       scanner.saveToDownloads(File(checkNotNull(Uri.parse(uri).path)))
     }
+
+    // Results from the computer. JavaScript reads the text, so that packages/core checks it.
+    Function("hasResults") { results.exists }
+    AsyncFunction("importResults") { uri: String -> results.importCandidate(Uri.parse(uri)) }
+    AsyncFunction("openResults") { isCandidate: Boolean -> results.open(isCandidate) }
+    AsyncFunction("readResults") { results.read() }
+    AsyncFunction("keepResults") { results.keepCandidate() }
+    AsyncFunction("discardResults") { results.discardCandidate() }
+
+    OnNewIntent { intent -> appContext.currentActivity?.intent = intent }
+    Function("takeSharedFile") { takeSharedFile() }
+
+    AsyncFunction("getCurrentFiles") Coroutine { -> withContext(Dispatchers.IO) { currentFiles() } }
+    AsyncFunction("getThumbnail") Coroutine { volume: String, id: Long, isVideo: Boolean ->
+      withContext(Dispatchers.IO) { scanner.library.thumbnail(volume, id, isVideo) }
+    }
+    Function("showInGallery") { volume: String, id: Long, isVideo: Boolean ->
+      scanner.library.show(volume, id, isVideo)
+    }
+  }
+
+  /** A file that another app opened or shared with this one. Returned only once. */
+  private fun takeSharedFile(): String? {
+    val activity = appContext.currentActivity ?: return null
+    val intent = activity.intent ?: return null
+    val uri = when (intent.action) {
+      Intent.ACTION_SEND -> intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+      Intent.ACTION_VIEW -> intent.data
+      else -> null
+    }
+    // Only files. Development builds also start with an address of their own.
+    if (uri?.scheme != "content") return null
+    activity.intent = Intent(Intent.ACTION_MAIN)
+    return uri.toString()
+  }
+
+  /** What is on the phone now, as lists of the same length, or null without access. */
+  private fun currentFiles(): Map<String, Any>? {
+    if (scanner.mediaAccess == Access.NONE) return null
+    val volumes = ArrayList<String>()
+    val paths = ArrayList<String>()
+    val sizes = ArrayList<Double>()
+    val modified = ArrayList<Double>()
+    val ids = ArrayList<Double>()
+    val videos = ArrayList<Boolean>()
+    scanner.library.list { media ->
+      volumes.add(media.volume)
+      paths.add(media.path)
+      sizes.add(media.size.toDouble())
+      modified.add(media.modifiedSeconds.toDouble())
+      ids.add(media.mediaId.toDouble())
+      videos.add(media.isVideo)
+    }
+    return mapOf(
+      "volumes" to volumes, "paths" to paths, "sizes" to sizes, "modified" to modified,
+      "ids" to ids, "videos" to videos,
+    )
   }
 
   private fun progress(): Map<String, Any?> = mapOf(

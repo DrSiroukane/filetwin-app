@@ -1,7 +1,7 @@
 {
   "name": "@filetwin/desktop",
   "productName": "FileTwin",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Shows which phone files are already on this computer",
   "author": "FileTwin",
   "private": true,

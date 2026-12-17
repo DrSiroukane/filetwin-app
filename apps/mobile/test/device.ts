@@ -44,10 +44,13 @@ export function screen() {
     allowFailure: true,
   });
   const xml = shell('cat /data/local/tmp/ui.xml', { allowFailure: true });
-  return [...xml.matchAll(/<node [^>]*>/g)]
+  return [...xml.matchAll(/<node (?:[^>"']|"[^"]*"|'[^']*')*>/g)]
     .map(([node]) => {
-      const value = (name: string) =>
-        decode(node.match(new RegExp(` ${name}="([^"]*)"`))?.[1] ?? '');
+      // Android uses single quotes around a value that contains double quotes.
+      const value = (name: string) => {
+        const match = node.match(new RegExp(` ${name}=(?:"([^"]*)"|'([^']*)')`));
+        return decode(match?.[1] ?? match?.[2] ?? '');
+      };
       const [x1 = 0, y1 = 0, x2 = 0, y2 = 0] = value('bounds').match(/\d+/g)?.map(Number) ?? [];
       return {
         text: value('text') || value('content-desc'),
@@ -79,16 +82,17 @@ export function scrollToTop() {
   for (let i = 0; i < 3; i++) swipe(700, 2000);
 }
 
-/** Taps something, scrolling down to find it if needed. */
+/** Taps something, scrolling to find it if needed: first down, then from the top. */
 export async function tap(wanted: Wanted) {
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 14; i++) {
     const found = find(wanted);
     // Lower than this, the tap could land on Android's navigation bar.
     if (found && found.y < 2200) {
       shell(`input tap ${Math.round(found.x)} ${Math.round(found.y)}`);
       return;
     }
-    if (i > 0) swipe(1600, 900);
+    if (i === 6) scrollToTop();
+    else if (i > 0) swipe(1600, 900);
     await sleep(500);
   }
   await waitFor(wanted, 0);
