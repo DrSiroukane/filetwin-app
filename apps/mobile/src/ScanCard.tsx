@@ -1,7 +1,8 @@
-import { useKeepAwake } from 'expo-keep-awake';
 import { useState } from 'react';
 import MediaScanner, { type Progress, type Status } from '../modules/media-scanner';
+import { askForNotifications } from './access';
 import {
+  explainStop,
   explainUnread,
   formatBytes,
   formatCount,
@@ -13,9 +14,8 @@ import {
 import { Body, Button, Card, Notice, ProgressBar, Row } from './ui';
 
 function Running({ progress }: { progress: Progress }) {
-  useKeepAwake();
   if (progress.phase === 'listing') return <Body>Listing your photos and videos…</Body>;
-  const { filesDone, filesTotal, bytesDone, bytesTotal } = progress;
+  const { phase, filesDone, filesTotal, bytesDone, bytesTotal } = progress;
   return (
     <>
       <ProgressBar value={bytesTotal > 0 ? bytesDone / bytesTotal : 0} />
@@ -23,9 +23,14 @@ function Running({ progress }: { progress: Progress }) {
         {formatCount(filesDone)} of {formatFiles(filesTotal)}, {formatBytes(bytesDone)} of{' '}
         {formatBytes(bytesTotal)}
       </Body>
-      <Body tone="muted">
-        Keep this screen open. If the scan stops, you can continue it later without starting again.
-      </Body>
+      {phase === 'cooling' ? (
+        <Notice>The phone is too hot. The scan continues when it has cooled down.</Notice>
+      ) : (
+        <Body tone="muted">
+          You can leave the app or turn off the screen. If the scan stops, you can continue it later
+          without starting again.
+        </Body>
+      )}
     </>
   );
 }
@@ -36,7 +41,9 @@ export function ScanCard({ status }: { status: Status }) {
   const failure = error ?? status.failure;
   const start = (fromScratch: boolean) => () => {
     setError(null);
-    MediaScanner.start(fromScratch).catch((cause) => setError(messageOf(cause)));
+    askForNotifications()
+      .then(() => MediaScanner.start(fromScratch))
+      .catch((cause) => setError(messageOf(cause)));
   };
 
   if (progress) {
@@ -67,7 +74,7 @@ export function ScanCard({ status }: { status: Status }) {
               value={formatFiles(sum(unread, (total) => total.state === reason).files)}
             />
           ))}
-          {!lastScan.complete && <Notice>The last scan didn't finish.</Notice>}
+          {!lastScan.complete && <Notice>{explainStop(status.stopReason)}</Notice>}
           {lastScan.partialAccess && (
             <Notice>This scan covers only the photos and videos you selected for FileTwin.</Notice>
           )}

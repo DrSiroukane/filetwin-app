@@ -19,6 +19,14 @@ export async function askForMedia(): Promise<boolean> {
   return Object.values(answers).some((answer) => answer !== RESULTS.NEVER_ASK_AGAIN);
 }
 
+/**
+ * Asks to show the progress of a scan in a notification. The scan works without it, so the answer
+ * doesn't matter, and Android stops asking after two refusals.
+ */
+export async function askForNotifications(): Promise<void> {
+  await PermissionsAndroid.request(PERMISSIONS.POST_NOTIFICATIONS);
+}
+
 /** Asks again for the locations alone, if they were refused. */
 export async function askForLocation(): Promise<boolean> {
   const answer = await PermissionsAndroid.request(PERMISSIONS.ACCESS_MEDIA_LOCATION);

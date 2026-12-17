@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { formatBytes, formatFiles } from '../src/text';
+import { explainStop, formatBytes, formatFiles } from '../src/text';
 
 it.each([
   [0, '0 B'],
@@ -21,4 +21,11 @@ it('uses the singular for one file', () => {
     '1 file',
     '1,200 files',
   ]);
+});
+
+it('explains why a scan ended early, if it is known', () => {
+  expect(explainStop('low-battery')).toMatch(/battery was low/);
+  expect(explainStop('time-limit')).toMatch(/Android limits/);
+  expect(explainStop('user')).toBe("The last scan didn't finish.");
+  expect(explainStop(null)).toBe("The last scan didn't finish.");
 });

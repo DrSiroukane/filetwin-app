@@ -1,7 +1,8 @@
 import { NativeModule, requireNativeModule } from 'expo';
 
 export interface Progress {
-  phase: 'listing' | 'reading';
+  /** "cooling" means waiting because the phone is too hot. */
+  phase: 'listing' | 'reading' | 'cooling';
   filesDone: number;
   filesTotal: number;
   bytesDone: number;
@@ -22,6 +23,8 @@ export interface Status {
   /** Null when no scan is running. */
   progress: Progress | null;
   failure: string | null;
+  /** Why the last scan ended early. Null if it didn't, or if the app was closed since. */
+  stopReason: 'user' | 'low-battery' | 'time-limit' | null;
   totals: Total[];
   lastScan: { startedAt: number; complete: boolean; partialAccess: boolean } | null;
 }

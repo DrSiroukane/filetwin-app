@@ -1,4 +1,4 @@
-import type { Total } from '../modules/media-scanner';
+import type { Status, Total } from '../modules/media-scanner';
 
 const UNITS = ['B', 'KB', 'MB', 'GB', 'TB'];
 
@@ -41,3 +41,13 @@ export const explainUnread = (reason: string) => REASONS[reason] ?? 'Could not b
 
 export const messageOf = (cause: unknown) =>
   cause instanceof Error ? cause.message : String(cause);
+
+export function explainStop(reason: Status['stopReason']): string {
+  if (reason === 'low-battery') {
+    return "The last scan didn't finish, because the battery was low. Charge the phone and continue.";
+  }
+  if (reason === 'time-limit') {
+    return "The last scan didn't finish, because Android limits work in the background. Continue it now.";
+  }
+  return "The last scan didn't finish.";
+}

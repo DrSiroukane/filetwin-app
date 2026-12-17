@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { APP, adb, adbBytes, requireEmulator, scrollToTop, shell, tap, waitFor } from './device';
 import { photo } from './photo';
 import { readReport } from './report';
@@ -104,6 +104,8 @@ it('asks once for photos, videos and locations', async () => {
 
 it('BR-SCAN-01: a stopped scan gives an incomplete report', async () => {
   await tap('Start scan');
+  // Android asks about notifications only the first time.
+  await tap('Allow');
   await sleep(3000);
   // adb can't read the screen while the progress changes, so this goes by keyboard: past the photo
   // and video totals, to Stop.
@@ -194,6 +196,99 @@ it('survives a photo that is deleted during the scan', async () => {
   expect(find('vanishing.jpg')).toMatchObject({ unread: 'read-error' });
   shell(`rm ${FOLDER}/a-slow.mp4`);
   refreshMediaStore();
+});
+
+describe('in the background', () => {
+  const slow = `${FOLDER}/a-slow.mp4`;
+  const notifications = () =>
+    [...shell('dumpsys notification --noredact').matchAll(/android\.(?:title|text)=\w+ \((.*)\)/g)]
+      .map((match) => match[1])
+      .join('\n');
+  const isScanning = () => notifications().includes('Scanning photos and videos');
+  async function until(check: () => boolean, seconds = 120) {
+    for (const end = Date.now() + seconds * 1000; Date.now() < end; await sleep(1000)) {
+      if (check()) return;
+    }
+    throw new Error(`It did not happen. Notifications:\n${notifications()}`);
+  }
+  /** Starts a scan that takes a while, and leaves the app. */
+  async function startAndLeave(size = '40G') {
+    shell(`rm -f ${slow}; truncate -s ${size} ${slow}`);
+    refreshMediaStore();
+    open();
+    scrollToTop();
+    await tap(/^(Scan again|Continue scan)$/);
+    await sleep(1500);
+    shell('input keyevent KEYCODE_HOME');
+    await until(isScanning, 15);
+  }
+  afterAll(() => {
+    shell(
+      'dumpsys battery reset; cmd thermalservice reset; input keyevent KEYCODE_WAKEUP; device_config delete activity_manager data_sync_fgs_timeout_duration',
+    );
+    shell(`rm -f ${slow}`);
+    refreshMediaStore();
+  });
+
+  it('finishes with the screen off, and says so', async () => {
+    await startAndLeave();
+    shell('input keyevent KEYCODE_SLEEP');
+    await until(() => notifications().includes('Scan finished'));
+    expect(notifications()).toMatch(/Ready to compare: \d+/);
+    expect(isScanning()).toBe(false);
+    shell('input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard');
+    open();
+    await exportReport().then(({ header }) => expect(header.complete).toBe(true));
+  });
+
+  it('BR-PRIV-04: shows no file names in the notification', async () => {
+    await startAndLeave('900G');
+    expect(notifications()).not.toMatch(/a-slow|\.jpg|\.mp4/);
+  });
+
+  it('continues when the app is swiped away, and stops from the notification', async () => {
+    const task = shell('am stack list').match(/taskId=(\d+): com\.filetwin\.app/)?.[1];
+    shell(`am stack remove ${task}`);
+    await sleep(3000);
+    expect(isScanning()).toBe(true);
+    shell('cmd statusbar expand-notifications');
+    await sleep(1500);
+    await tap('Stop');
+    await until(() => !isScanning(), 20);
+    shell('cmd statusbar collapse');
+    expect(notifications()).not.toContain('Scan finished');
+    open();
+    await waitFor("The last scan didn't finish.");
+  });
+
+  it('pauses when the battery is low', async () => {
+    await startAndLeave('900G');
+    shell('dumpsys battery unplug; dumpsys battery set level 10');
+    await until(() => notifications().includes('Scan paused'), 30);
+    shell('dumpsys battery reset');
+    open();
+    await waitFor(/because the battery was low/);
+  });
+
+  it('waits while the phone is too hot', async () => {
+    await startAndLeave('900G');
+    shell('cmd thermalservice override-status 3');
+    await until(() => notifications().includes('Waiting for the phone to cool down'), 20);
+    shell('cmd thermalservice reset');
+    await until(() => /Read \d+ of \d+, \d+%/.test(notifications()), 20);
+  });
+
+  it("pauses cleanly at Android's time limit", async () => {
+    shell('device_config put activity_manager data_sync_fgs_timeout_duration 15000');
+    // The limit is read when a scan starts, so this one is stopped first.
+    shell(`am force-stop ${APP}`);
+    await startAndLeave('900G');
+    await until(() => notifications().includes('Scan paused'), 60);
+    expect(shell(`pidof ${APP}`).trim()).not.toBe('');
+    open();
+    await waitFor(/Android limits work in the background/);
+    shell('device_config delete activity_manager data_sync_fgs_timeout_duration');
+  });
 });
 
 it('BR-SCAN-02: records no hash when Android hides locations', async () => {

@@ -11,6 +11,7 @@ import java.io.IOException
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import java.util.concurrent.CopyOnWriteArraySet
 import kotlin.concurrent.thread
 
 internal class Progress(
@@ -21,29 +22,52 @@ internal class Progress(
   val bytesTotal: Long = 0,
 )
 
+/** Why a scan ended before the last file. The codes are used by the app's screen. */
+internal enum class StopReason(val code: String) {
+  USER("user"),
+  LOW_BATTERY("low-battery"),
+  TIME_LIMIT("time-limit"),
+}
+
 /** One per process, so that reloading the JavaScript never starts a second scan. */
 internal class Scanner private constructor(context: Context) {
   private val context = context.applicationContext
   private val library = MediaLibrary(this.context)
   private val database = ScanDatabase(this.context)
 
-  @Volatile private var stopRequested = false
+  private val conditions = PhoneConditions(this.context)
+  private val listeners = CopyOnWriteArraySet<() -> Unit>()
+
+  @Volatile private var stopRequested: StopReason? = null
+
+  /** Why the last scan in this process ended early, or null. */
+  @Volatile var stopReason: StopReason? = null
+    private set
   @Volatile var progress: Progress? = null
     private set
   @Volatile var failure: String? = null
     private set
 
-  /** Called from the scanning thread, at most a few times per second. */
-  @Volatile var onChange: (() -> Unit)? = null
+  /** True while the user is looking at the app, so that no notification is needed. */
+  @Volatile var isVisible = false
 
   val mediaAccess get() = library.mediaAccess
   val locationAccess get() = library.locationAccess
+
+  /** Listeners run on the scanning thread, at most a few times per second. */
+  fun addListener(listener: () -> Unit) = listeners.add(listener)
+  fun removeListener(listener: () -> Unit) = listeners.remove(listener)
+  private fun changed() = listeners.forEach { it() }
+
+  /** Totals of files with a hash, for the notification at the end. */
+  fun readyFiles(): Int = database.totals().filter { it["state"] == "hashed" }.sumOf { it["files"] as Int }
 
   @Synchronized
   fun start(fromScratch: Boolean) {
     if (progress != null) return
     check(library.mediaAccess != Access.NONE) { "No access to photos and videos" }
-    stopRequested = false
+    stopRequested = null
+    stopReason = null
     failure = null
     progress = Progress("listing")
     thread(name = "media-scan", priority = Thread.MIN_PRIORITY + 1) {
@@ -51,21 +75,24 @@ internal class Scanner private constructor(context: Context) {
         scan(fromScratch)
       } catch (_: ScanStopped) {
         // What was read so far is saved, and the next scan continues from there.
+        stopReason = stopRequested
       } catch (error: Exception) {
         failure = error.message ?: error.javaClass.simpleName
       } finally {
         progress = null
-        onChange?.invoke()
+        changed()
       }
     }
+    // After the thread, so that the service always finds a running or finished scan.
+    ScanService.start(context)
   }
 
-  fun stop() {
-    stopRequested = true
+  fun stop(reason: StopReason) {
+    stopRequested = reason
   }
 
   private fun scan(fromScratch: Boolean) {
-    onChange?.invoke()
+    changed()
     val scan = database.startScan(partialAccess = library.mediaAccess != Access.FULL)
     if (fromScratch) database.forgetHashes()
     database.replaceList(scan) { add ->
@@ -83,8 +110,15 @@ internal class Scanner private constructor(context: Context) {
       val now = SystemClock.elapsedRealtime()
       if (now - lastUpdate < UPDATE_INTERVAL_MS) return
       lastUpdate = now
+      if (conditions.isBatteryLow) stop(StopReason.LOW_BATTERY)
+      while (conditions.isTooHot) {
+        progress = Progress("cooling", index, pending.size, bytes, bytesTotal)
+        changed()
+        Thread.sleep(COOLING_CHECK_MS)
+        stopIfRequested()
+      }
       progress = Progress("reading", index, pending.size, bytes, bytesTotal)
-      onChange?.invoke()
+      changed()
     }
 
     val buffer = ByteArray(1 shl 20)
@@ -132,7 +166,7 @@ internal class Scanner private constructor(context: Context) {
   }
 
   private fun stopIfRequested() {
-    if (stopRequested) throw ScanStopped()
+    if (stopRequested != null) throw ScanStopped()
   }
 
   fun lastScan() = database.lastScan()
@@ -187,6 +221,7 @@ internal class Scanner private constructor(context: Context) {
 
   companion object {
     private const val UPDATE_INTERVAL_MS = 250L
+    private const val COOLING_CHECK_MS = 2_000L
     @Volatile private var instance: Scanner? = null
 
     fun get(context: Context): Scanner = instance ?: synchronized(this) {

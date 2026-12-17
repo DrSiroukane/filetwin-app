@@ -10,18 +10,22 @@ class MediaScannerModule : Module() {
   private val scanner: Scanner
     get() = Scanner.get(appContext.reactContext ?: throw Exceptions.ReactContextLost())
 
+  private val onChange: () -> Unit = { sendEvent("change", progress()) }
+
   override fun definition() = ModuleDefinition {
     Name("MediaScanner")
     Events("change")
 
-    OnCreate { scanner.onChange = { sendEvent("change", progress()) } }
-    OnDestroy { scanner.onChange = null }
+    OnCreate { scanner.addListener(onChange) }
+    OnDestroy { scanner.removeListener(onChange) }
+    OnActivityEntersForeground { scanner.isVisible = true }
+    OnActivityEntersBackground { scanner.isVisible = false }
 
     AsyncFunction("getStatus") { status() }
 
     AsyncFunction("start") { fromScratch: Boolean -> scanner.start(fromScratch) }
 
-    Function("stop") { scanner.stop() }
+    Function("stop") { scanner.stop(StopReason.USER) }
 
     AsyncFunction("createReport") { appVersion: String ->
       Uri.fromFile(scanner.createReport(appVersion)).toString()
@@ -48,6 +52,7 @@ class MediaScannerModule : Module() {
     "mediaAccess" to scanner.mediaAccess.name.lowercase(),
     "locationAccess" to scanner.locationAccess,
     "failure" to scanner.failure,
+    "stopReason" to scanner.stopReason?.code,
     "totals" to scanner.totals(),
     "lastScan" to scanner.lastScan()?.let {
       mapOf(

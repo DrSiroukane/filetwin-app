@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="scan_channel">Scanning</string>
+  <string name="scan_running">Scanning photos and videos</string>
+  <string name="scan_progress">Read %1$d of %2$d, %3$d%%</string>
+  <string name="scan_cooling">Waiting for the phone to cool down</string>
+  <string name="scan_stop">Stop</string>
+  <string name="scan_finished">Scan finished</string>
+  <string name="scan_ready">Ready to compare: %1$d</string>
+  <string name="scan_paused">Scan paused</string>
+  <string name="scan_low_battery">The battery is low. Charge the phone, then continue in the app</string>
+  <string name="scan_time_limit">Android\'s daily limit was reached. Open the app to continue</string>
+  <string name="scan_failed">Something went wrong. Open the app to see more</string>
+</resources>
