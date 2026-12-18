@@ -38,6 +38,7 @@ const PAIRS = [
   ['muted', 'accent-soft'],
   ['accent', 'page'],
   ['accent', 'card'],
+  ['accent', 'accent-soft'],
   ['on-accent', 'accent'],
   ['warning', 'warning-soft'],
   ['success', 'success-soft'],

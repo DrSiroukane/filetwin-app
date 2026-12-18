@@ -84,7 +84,7 @@ test('the page is isolated from the computer', async () => {
       typeof require,
       Object.keys(window.filetwin).length,
     ]),
-  ).toEqual(['undefined', 'undefined', 23]);
+  ).toEqual(['undefined', 'undefined', 24]);
   // BR-PRIV-01
   const answer = await page.evaluate(() =>
     fetch('https://example.com').then(
@@ -148,6 +148,52 @@ test('shows every copy of a file', async () => {
   await picture('3-details');
 });
 
+test('a menu on each row, and the keyboard moves through the list', async () => {
+  await page.getByRole('tab', { name: 'Identical' }).click();
+  const row = page.getByRole('button', { name: /beach\.jpg/ });
+  await row.click({ button: 'right' });
+  const menu = page.getByRole('menu');
+  await expect(menu.getByRole('menuitem')).toHaveText([
+    'Show details',
+    'Show the copy in Explorer',
+    'Copy path',
+  ]);
+  await picture('9-menu');
+  await menu.getByRole('menuitem', { name: 'Copy path' }).click();
+  await expect(page.getByRole('status')).toHaveText(/Path copied/);
+  expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe('DCIM/Camera/beach.jpg');
+
+  // The menu key, as Windows users expect, and back to the row with Escape.
+  await row.focus();
+  await page.keyboard.press('Shift+F10');
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole('menuitem').first()).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(row).toBeFocused();
+
+  await row.click();
+  const details = page.getByRole('region', { name: 'File details' });
+  const name = details.getByRole('heading', { level: 3 });
+  await expect(name).toHaveText('beach.jpg');
+  await expect(details.getByText('Identical', { exact: true })).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await expect(name).toHaveText('IMG_0000.jpg');
+  await page.keyboard.press('ArrowUp');
+  await expect(name).toHaveText('beach.jpg');
+
+  // The details can be made wider, and keep their width.
+  const divider = page.getByRole('separator', { name: 'Width of the details' });
+  await divider.focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowLeft');
+  await expect(divider).toHaveAttribute('aria-valuenow', '392');
+
+  await page.keyboard.press('Escape');
+  await expect(details).toBeHidden();
+  await page.keyboard.press('Control+f');
+  await expect(page.getByRole('searchbox')).toBeFocused();
+});
+
 test('explains what could not be checked', async () => {
   await page.getByRole('tab', { name: 'Not checked' }).click();
   await expect(page.getByText(/Allow photo locations and scan again/)).toBeVisible();
@@ -195,6 +241,13 @@ test('saves the results', async () => {
   await page.getByRole('button', { name: 'Save as table' }).click();
   await expect(page.getByRole('status')).toContainText(path);
   expect(readFileSync(path, 'utf8').split('\r\n')).toHaveLength(FILES + 5);
+  await app.evaluate(({ shell }) => {
+    shell.showItemInFolder = (shown) => {
+      (globalThis as { shown?: string }).shown = shown;
+    };
+  });
+  await page.getByRole('status').getByRole('button', { name: 'Show in folder' }).click();
+  await expect.poll(() => app.evaluate(() => (globalThis as { shown?: string }).shown)).toBe(path);
 });
 
 test('saves the results for the phone', async () => {
@@ -229,6 +282,12 @@ test('remembers everything after a restart', async () => {
   await launch();
   await expect(page.getByText('Test phone')).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Identical' })).toContainText('41');
+  await page.getByRole('tab', { name: 'Identical' }).click();
+  await page.getByRole('button', { name: /beach\.jpg/ }).click();
+  await expect(page.getByRole('separator', { name: 'Width of the details' })).toHaveAttribute(
+    'aria-valuenow',
+    '392',
+  );
 });
 
 test('compares two folders in both directions, with the chosen kinds', async () => {

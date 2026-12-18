@@ -980,7 +980,8 @@ function toRow(match: Match<Copy>, index: number, mode: Mode, part: Part): Row {
       : match.result === 'probable'
         ? `${confirmed ? 'You said it is the same' : 'Probably'}: ${first}`
         : (first ?? '');
-  return { index, path, size, modifiedAt, note, copies: copies.length };
+  const fullPath = match.file.path;
+  return { index, path, size, modifiedAt, note, copies: copies.length, fullPath };
 }
 
 function select(

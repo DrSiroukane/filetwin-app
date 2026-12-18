@@ -1,5 +1,5 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
 import type { Direction, ResultGroup, Row } from '../shared/api';
 import { formatBytes } from './text';
 
@@ -17,10 +17,12 @@ interface FileListProps {
   query: Query;
   selected: number | null;
   onSelect: (index: number) => void;
+  /** Right-click, the menu key or Shift+F10 on a row. */
+  onMenu: (row: Row, x: number, y: number) => void;
 }
 
 /** Shows any number of files by loading only the visible pages. Mounted again for each query. */
-export function FileList({ query, selected, onSelect }: FileListProps) {
+export function FileList({ query, selected, onSelect, onMenu }: FileListProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const requested = useRef(new Set<number>());
   const [total, setTotal] = useState<number | null>(null);
@@ -65,11 +67,38 @@ export function FileList({ query, selected, onSelect }: FileListProps) {
     for (let page = first; page <= last; page++) load(page);
   }, [first, last, load]);
 
+  /** The arrow keys move through the list, and its details follow. */
+  const keys = (event: KeyboardEvent) => {
+    const target = event.target as HTMLElement;
+    const position = Number(target.dataset.position ?? -1);
+    if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+      const row = rows.get(position);
+      if (!row) return;
+      const box = target.getBoundingClientRect();
+      event.preventDefault();
+      onMenu(row, box.left + 24, box.bottom - 8);
+      return;
+    }
+    const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const current = [...rows].find(([, row]) => row.index === selected)?.[0] ?? position;
+    const next = Math.max(0, Math.min((total ?? 1) - 1, current + step));
+    virtual.scrollToIndex(next);
+    const row = rows.get(next);
+    if (!row) return;
+    onSelect(row.index);
+    requestAnimationFrame(() =>
+      scroller.current?.querySelector<HTMLElement>(`[data-position="${next}"]`)?.focus(),
+    );
+  };
+
   if (total === 0) {
     return <p className="empty muted">{search ? 'No file matches your search.' : 'No files.'}</p>;
   }
   return (
-    <div className="list" ref={scroller}>
+    // biome-ignore lint/a11y/noStaticElementInteractions: the keys reach it from the rows, which are buttons.
+    <div className="list" ref={scroller} onKeyDown={keys}>
       <ul style={{ height: virtual.getTotalSize() }} aria-label={`${total ?? 0} files`}>
         {items.map((item) => {
           const row = rows.get(item.index);
@@ -83,7 +112,12 @@ export function FileList({ query, selected, onSelect }: FileListProps) {
                   type="button"
                   className="row"
                   aria-pressed={row.index === selected}
+                  data-position={item.index}
                   onClick={() => onSelect(row.index)}
+                  onContextMenu={(event) => {
+                    event.preventDefault();
+                    onMenu(row, event.clientX, event.clientY);
+                  }}
                 >
                   <span className="path">{row.path}</span>
                   <span className="size">{formatBytes(row.size)}</span>

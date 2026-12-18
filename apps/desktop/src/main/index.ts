@@ -246,6 +246,10 @@ handle('exportResults', async (value) => {
   return filePath;
 });
 
+handle('copyText', async (value) => {
+  clipboard.writeText(z.string().max(32_768).parse(value));
+});
+
 /** The window can only ask to show the file it just saved, not any path. */
 let lastSaved: string | null = null;
 handle('showSaved', async () => {

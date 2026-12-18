@@ -31,6 +31,7 @@ const api: Api = {
   showCopy: (index, copy) => ipcRenderer.invoke('showCopy', index, copy),
   exportResults: (kind) => ipcRenderer.invoke('exportResults', kind),
   showSaved: () => ipcRenderer.invoke('showSaved'),
+  copyText: (text) => ipcRenderer.invoke('copyText', text),
 };
 
 contextBridge.exposeInMainWorld('filetwin', api);

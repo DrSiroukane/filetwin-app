@@ -152,6 +152,8 @@ export interface Row {
   /** Where the first copy is, or why the file was not checked. */
   note: string;
   copies: number;
+  /** The whole path, to copy: on the phone, or on this computer. */
+  fullPath: string;
 }
 
 export interface Rows {
@@ -228,6 +230,7 @@ export interface Api {
   showCopy(index: number, copy: number | null): Promise<string | null>;
   /** Returns where the file was saved, or null if the user cancelled. */
   exportResults(kind: 'phone' | 'csv'): Promise<string | null>;
+  copyText(text: string): Promise<void>;
   /** Shows the last saved file in Windows Explorer. */
   showSaved(): Promise<void>;
 }

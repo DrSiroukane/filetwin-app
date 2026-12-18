@@ -1,4 +1,11 @@
-import { useEffect, useState } from 'react';
+import {
+  type KeyboardEvent,
+  type PointerEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   type Direction,
   type DirectionSummary,
@@ -6,9 +13,11 @@ import {
   type Progress,
   RESULT_GROUPS,
   type ResultGroup,
+  type Row,
   type State,
   type Summary,
 } from '../shared/api';
+import { ContextMenu, type MenuItem } from './ContextMenu';
 import { FileDetails } from './FileDetails';
 import { FileList } from './FileList';
 import { useToast } from './Toast';
@@ -149,6 +158,48 @@ function Directions({
   );
 }
 
+const MIN_WIDTH = 260;
+const MAX_WIDTH = 720;
+const WIDTH_KEY = 'details-width';
+
+/** Between the list and the details. It can be dragged, or moved with the arrow keys. */
+function Divider({ width, onChange }: { width: number; onChange: (width: number) => void }) {
+  const set = (value: number) =>
+    onChange(Math.round(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, value))));
+  const drag = (event: PointerEvent<HTMLDivElement>) => {
+    const start = event.clientX;
+    const from = width;
+    const handle = event.currentTarget;
+    handle.setPointerCapture(event.pointerId);
+    const move = (moved: globalThis.PointerEvent) => set(from + start - moved.clientX);
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', () => handle.removeEventListener('pointermove', move), {
+      once: true,
+    });
+  };
+  const keys = (event: KeyboardEvent) => {
+    const step = { ArrowLeft: 24, ArrowRight: -24, Home: MAX_WIDTH, End: -MAX_WIDTH }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    set(width + step);
+  };
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a separator that can be moved has no element of its own.
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Width of the details"
+      aria-valuenow={width}
+      aria-valuemin={MIN_WIDTH}
+      aria-valuemax={MAX_WIDTH}
+      tabIndex={0}
+      className="divider"
+      onPointerDown={drag}
+      onKeyDown={keys}
+    />
+  );
+}
+
 function Comparison({ summary, state, run }: { summary: Summary; state: State; run: Run }) {
   const [direction, setDirection] = useState<Direction>(
     summary.directions[0]?.direction ?? 'phone',
@@ -157,7 +208,55 @@ function Comparison({ summary, state, run }: { summary: Summary; state: State; r
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<'path' | 'size' | 'date'>('path');
   const [selected, setSelected] = useState<number | null>(null);
+  const [menu, setMenu] = useState<{ row: Row; x: number; y: number } | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
+  const [width, setWidth] = useState(
+    () => Number(localStorage.getItem(WIDTH_KEY)) || MIN_WIDTH + 60,
+  );
+  const resize = (value: number) => {
+    setWidth(value);
+    localStorage.setItem(WIDTH_KEY, String(value));
+  };
+  const searchField = useRef<HTMLInputElement>(null);
+  // Ctrl+F searches, and Escape closes the details.
+  useEffect(() => {
+    const keys = (event: globalThis.KeyboardEvent) => {
+      if (event.ctrlKey && event.key.toLowerCase() === 'f') {
+        event.preventDefault();
+        searchField.current?.focus();
+        searchField.current?.select();
+      } else if (event.key === 'Escape' && !event.defaultPrevented) {
+        setSelected(null);
+      }
+    };
+    window.addEventListener('keydown', keys);
+    return () => window.removeEventListener('keydown', keys);
+  }, []);
   const toast = useToast();
+
+  const menuItems = (row: Row): MenuItem[] => {
+    const items: MenuItem[] = [{ label: 'Show details', run: () => setSelected(row.index) }];
+    if (state.mode === 'folders') {
+      items.push({
+        label: 'Show in Explorer',
+        run: () => run(() => window.filetwin.showCopy(row.index, null)),
+      });
+    } else if (row.copies > 0) {
+      items.push({
+        label: 'Show the copy in Explorer',
+        run: () => run(() => window.filetwin.showCopy(row.index, 0)),
+      });
+    }
+    items.push({
+      label: 'Copy path',
+      run: () =>
+        run(async () => {
+          await window.filetwin.copyText(row.fullPath);
+          toast('Path copied.');
+        }),
+    });
+    return items;
+  };
 
   const exportAs = (kind: 'phone' | 'csv') => () =>
     run(async () => {
@@ -220,6 +319,7 @@ function Comparison({ summary, state, run }: { summary: Summary; state: State; r
         {group === 'not-found' && <p className="muted">Searched: {part.searched.join(', ')}</p>}
         <div className="toolbar">
           <input
+            ref={searchField}
             type="search"
             placeholder="Search names and folders"
             aria-label="Search names and folders"
@@ -250,10 +350,13 @@ function Comparison({ summary, state, run }: { summary: Summary; state: State; r
             query={{ direction: part.direction, group, search, sort }}
             selected={selected}
             onSelect={setSelected}
+            onMenu={(row, x, y) => setMenu({ row, x, y })}
           />
+          {selected !== null && <Divider width={width} onChange={resize} />}
           {selected !== null && (
             <FileDetails
               index={selected}
+              width={width}
               revision={summary.revision}
               run={run}
               onClose={() => setSelected(null)}
@@ -261,6 +364,9 @@ function Comparison({ summary, state, run }: { summary: Summary; state: State; r
           )}
         </div>
       </div>
+      {menu && (
+        <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.row)} onClose={closeMenu} />
+      )}
     </>
   );
 }

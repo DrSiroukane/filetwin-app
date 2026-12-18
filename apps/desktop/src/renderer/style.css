@@ -465,12 +465,73 @@ details ul {
 
 .details {
   display: flex;
+  flex: none;
   flex-direction: column;
   gap: 10px;
-  width: 320px;
-  padding-left: 16px;
+  max-width: 60%;
+  padding-left: 12px;
   overflow-y: auto;
-  border-left: 1px solid var(--line);
+}
+.divider {
+  flex: none;
+  width: 9px;
+  margin: 0 -4px;
+  background: linear-gradient(var(--line), var(--line)) center / 1px 100% no-repeat;
+  cursor: col-resize;
+}
+.divider:hover,
+.divider:focus-visible {
+  background: linear-gradient(var(--accent), var(--accent)) center / 3px 100% no-repeat;
+}
+.badge {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.badge.identical {
+  background: var(--success-soft);
+  color: var(--success);
+}
+.badge.probable {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.badge.not-found {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.badge.not-checked {
+  background: var(--page);
+  color: var(--muted);
+}
+.menu {
+  position: fixed;
+  z-index: 20;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 20%);
+}
+.menu button {
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-weight: 400;
+  text-align: left;
+}
+.menu button:hover,
+.menu button:focus-visible {
+  background: var(--accent-soft);
+  outline: none;
+  filter: none;
 }
 .details .heading {
   display: flex;

@@ -5,6 +5,8 @@ import { formatBytes, formatDate } from './text';
 
 interface FileDetailsProps {
   index: number;
+  /** In pixels, set with the divider beside it. */
+  width: number;
   /** Changes when the results changed. */
   revision: number;
   run: (action: () => Promise<unknown>) => void;
@@ -64,7 +66,14 @@ function Comparison({
   );
 }
 
-export function FileDetails({ index, revision, run, onClose }: FileDetailsProps) {
+const BADGES = {
+  identical: 'Identical',
+  probable: 'Probably the same',
+  'not-found': 'Not found',
+  'not-checked': 'Not checked',
+} as const;
+
+export function FileDetails({ index, width, revision, run, onClose }: FileDetailsProps) {
   const [details, setDetails] = useState<Details | null>(null);
   useEffect(() => {
     let current = true;
@@ -88,9 +97,12 @@ export function FileDetails({ index, revision, run, onClose }: FileDetailsProps)
   const answer = (copy: number, decision: 'same' | 'different' | null) => () =>
     run(() => window.filetwin.decide(index, copy, decision));
   return (
-    <section className="details" aria-label="File details">
+    <section className="details" aria-label="File details" style={{ width }}>
       <div className="heading">
-        <h3>{name}</h3>
+        <div>
+          <h3>{name}</h3>
+          <span className={`badge ${details.result}`}>{BADGES[details.result]}</span>
+        </div>
         <button type="button" className="plain" onClick={onClose}>
           Close
         </button>
