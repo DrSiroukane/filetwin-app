@@ -97,7 +97,26 @@ export function FileDetails({ index, revision, run, onClose }: FileDetailsProps)
       </div>
       <dl>
         <dt>{direction === 'phone' ? 'On the phone' : `On side ${side}`}</dt>
-        <dd>{details.path}</dd>
+        <dd>
+          {details.path}
+          {details.source && (
+            <span className="buttons">
+              <span className="muted">{details.source.drive}</span>
+              {details.source.connected ? (
+                <button
+                  type="button"
+                  className="plain"
+                  aria-label="Show this file in Explorer"
+                  onClick={() => run(() => window.filetwin.showCopy(index, null))}
+                >
+                  Show in Explorer
+                </button>
+              ) : (
+                <span className="muted">The drive is not connected.</span>
+              )}
+            </span>
+          )}
+        </dd>
         <dt>Size</dt>
         <dd>{formatBytes(details.size)}</dd>
         {details.capturedAt && (

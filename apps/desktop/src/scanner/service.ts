@@ -679,11 +679,12 @@ export class Service {
   private async getDetails(index: number): Promise<Details | null> {
     const found = this.matchAt(index);
     if (!found) return null;
-    const { match, part } = found;
+    const { match, part, source } = found;
     const drives = await this.drives();
     return {
       direction: part.direction,
       path: match.file.path,
+      source: source ? { drive: source.drive, connected: drives.has(source.volume) } : null,
       size: match.file.size,
       modifiedAt: match.file.modifiedAt,
       capturedAt: match.file.capturedAt,
@@ -713,10 +714,13 @@ export class Service {
     };
   }
 
-  /** The current full path of a copy, if its drive is connected. */
-  async locate(index: number, copy: number): Promise<string | null> {
-    const match = this.matchAt(index)?.match;
-    const file = match && filesOf(match)[copy];
+  /**
+   * The current full path of a copy, or with null of the checked file itself, if its drive is
+   * connected.
+   */
+  async locate(index: number, copy: number | null): Promise<string | null> {
+    const found = this.matchAt(index);
+    const file = copy === null ? found?.source : found && filesOf(found.match)[copy];
     if (!file) return null;
     const drive = (await this.drives()).get(file.volume);
     return drive ? drive.letter + file.stored : null;

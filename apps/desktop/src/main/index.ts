@@ -73,7 +73,8 @@ handle('showCopy', async (index, copy) => {
   const command = {
     type: 'locate',
     index: position.parse(index),
-    copy: position.parse(copy),
+    // Null is the checked file itself, when two places are compared.
+    copy: position.nullable().parse(copy),
   } as const;
   const path = await scanner.send(command);
   if (typeof path !== 'string') return "This file's drive is not connected.";

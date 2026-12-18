@@ -5,7 +5,7 @@ export type Command =
   | Request
   | { type: 'importReport'; path: string }
   | { type: 'addFolder'; path: string; place: Place }
-  | { type: 'locate'; index: number; copy: number }
+  | { type: 'locate'; index: number; copy: number | null }
   | { type: 'exportResults'; kind: 'phone' | 'csv'; path: string; locale: string };
 
 export interface CommandMessage {

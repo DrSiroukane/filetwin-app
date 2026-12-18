@@ -267,6 +267,15 @@ test('compares two folders in both directions, with the chosen kinds', async () 
   await page.getByRole('button', { name: /holiday\.jpg/ }).click();
   const details = page.getByRole('region', { name: 'File details' });
   await expect(details.getByRole('columnheader', { name: 'Side B' })).toBeVisible();
+  await app.evaluate(({ shell }) => {
+    shell.showItemInFolder = (path) => {
+      (globalThis as { shown?: string }).shown = path;
+    };
+  });
+  await details.getByRole('button', { name: 'Show this file in Explorer' }).click();
+  await expect
+    .poll(() => app.evaluate(() => (globalThis as { shown?: string }).shown))
+    .toBe(disk.path('Side A\\holiday.jpg'));
   await details.getByRole('button', { name: 'Not the same' }).click();
   await expect(page.getByRole('tab', { name: 'Not found' })).toContainText('2');
 

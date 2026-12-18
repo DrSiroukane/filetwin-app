@@ -737,10 +737,18 @@ describe('comparing two places', () => {
     })) as Details;
     expect(details).toMatchObject({ direction: 'b', files: [{ path: disk.path('A\\beach.jpg') }] });
     expect(await service.locate(row?.index ?? -1, 0)).toBe(disk.path('A\\beach.jpg'));
+    // The checked file itself.
+    expect(details.source).toMatchObject({ connected: true });
+    expect(await service.locate(row?.index ?? -1, null)).toBe(
+      disk.path('B\\Old\\copy of beach.jpg'),
+    );
 
     await service.handle({ type: 'setMode', mode: 'phone' });
     const phone = await service.getState();
     expect(phone.summary?.directions.map((d) => d.direction)).toEqual(['phone']);
+    // A phone file is not on this computer.
+    const [phoneRow] = (await rows('identical')).rows;
+    expect(await service.locate(phoneRow?.index ?? -1, null)).toBeNull();
     expect(phone.folders.map((folder) => [folder.place, folder.path])).toEqual([
       ['search', disk.root],
       ['a', disk.path('A')],

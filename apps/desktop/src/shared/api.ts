@@ -144,6 +144,8 @@ export interface FileFacts {
 export interface Details {
   direction: Direction;
   path: string;
+  /** For two places: where the checked file is. */
+  source: { drive: string; connected: boolean } | null;
   size: number;
   modifiedAt: string | undefined;
   capturedAt: string | undefined;
@@ -180,8 +182,11 @@ export interface Api {
   getDetails(index: number): Promise<Details | null>;
   /** Says whether a probable match is the same photo or video. Null removes the answer. */
   decide(index: number, suggestion: number, decision: 'same' | 'different' | null): Promise<void>;
-  /** Shows a copy in Windows Explorer. Returns an error message, or null. */
-  showCopy(index: number, copy: number): Promise<string | null>;
+  /**
+   * Shows a copy in Windows Explorer, or with null the checked file itself when two places are
+   * compared. Returns an error message, or null.
+   */
+  showCopy(index: number, copy: number | null): Promise<string | null>;
   /** Returns where the file was saved, or null if the user cancelled. */
   exportResults(kind: 'phone' | 'csv'): Promise<string | null>;
 }
