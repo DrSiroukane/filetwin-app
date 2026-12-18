@@ -28,6 +28,7 @@ const api: Api = {
   start: (fromScratch) => request({ type: 'start', fromScratch }),
   stop: () => request({ type: 'stop' }),
   getRows: (options) => request({ type: 'getRows', ...options }),
+  getFolders: (options) => request({ type: 'getFolders', ...options }),
   getDetails: (index) => request({ type: 'getDetails', index }),
   decide: (index, suggestion, decision) => request({ type: 'decide', index, suggestion, decision }),
   showCopy: (index, copy) => ipcRenderer.invoke('showCopy', index, copy),

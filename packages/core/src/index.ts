@@ -1,4 +1,5 @@
 export * from './compare';
+export * from './folders';
 export * from './format';
 export * from './kinds';
 export * from './probable';

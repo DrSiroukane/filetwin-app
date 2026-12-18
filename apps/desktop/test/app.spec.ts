@@ -87,7 +87,7 @@ test('the page is isolated from the computer', async () => {
       typeof require,
       Object.keys(window.filetwin).length,
     ]),
-  ).toEqual(['undefined', 'undefined', 26]);
+  ).toEqual(['undefined', 'undefined', 27]);
   // BR-PRIV-01
   const answer = await page.evaluate(() =>
     fetch('https://example.com').then(
@@ -236,6 +236,31 @@ test('scrolls through thousands of files and searches them', async () => {
   await page.getByRole('searchbox').fill('nothing like this');
   await expect(page.getByText('No file matches your search.')).toBeVisible();
   await page.getByRole('searchbox').fill('');
+});
+
+test('BR-UI-08: shows the results by folder, and works with the keyboard', async () => {
+  await page.getByRole('tab', { name: 'Not found' }).click();
+  await page.getByRole('button', { name: 'Folders', exact: true }).click();
+  const tree = page.getByRole('tree');
+  const dcim = tree.getByRole('treeitem', { name: /^.?DCIM/ });
+  // The earlier answer "Not the same" added one file to "Not found".
+  await expect(dcim).toContainText('99,961');
+  await dcim.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(dcim).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('ArrowDown');
+  const camera = tree.getByRole('treeitem', { name: /Camera/ });
+  await expect(camera).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  // A folder shows 500 of its own files, and says how to find the others.
+  await expect(page.getByText(/Showing 500 of [\d,]+ files in this folder/)).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('region', { name: 'File details' })).toBeVisible();
+  await picture('12-folders');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'List', exact: true }).click();
+  await expect(page.getByRole('tree')).toBeHidden();
 });
 
 test('saves the results', async () => {

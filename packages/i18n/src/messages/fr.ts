@@ -152,6 +152,10 @@ export const fr = (f: Format): Messages => {
         savedForPhone: (path: string) =>
           `Enregistré sous ${ltr(path)}. Copiez-le sur votre téléphone et ouvrez-le dans FileTwin.`,
         showInFolder: 'Afficher dans le dossier',
+        view: { label: 'Afficher en', list: 'Liste', folders: 'Dossiers' },
+        tree: 'Fichiers par dossier',
+        moreInFolder: (shown: number, total: number) =>
+          `${f.count(shown)} affichés sur ${files(total)} dans ce dossier. Cherchez pour trouver les autres.`,
         width: 'Largeur des détails',
         menu: {
           details: 'Afficher les détails',
@@ -478,6 +482,10 @@ export const fr = (f: Format): Messages => {
             one: `${files(count)} des résultats n’est plus sur ce téléphone, ou n’est pas partagé avec FileTwin.`,
             other: `${files(count)} des résultats ne sont plus sur ce téléphone, ou ne sont pas partagés avec FileTwin.`,
           }),
+        view: { list: 'Liste', folders: 'Dossiers' },
+        allFolders: 'Tous les dossiers',
+        folder: (name: string, count: number, bytes: number) =>
+          `${name} : ${files(count)}, ${f.bytes(bytes)}`,
         noAccess: 'FileTwin n’a pas accès à vos photos et vidéos.',
         bySize: 'Les plus grands d’abord. Trier par dossier',
         byFolder: 'Par dossier. Trier par taille',

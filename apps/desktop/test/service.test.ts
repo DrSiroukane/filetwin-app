@@ -1007,3 +1007,57 @@ describe('BR-UI-03: clearing saved data', () => {
     }
   });
 });
+
+describe('BR-UI-08: results by folder', () => {
+  const folders = (folder = '', search = '') =>
+    service.handle({
+      type: 'getFolders',
+      direction: 'phone',
+      group: 'not-found',
+      search,
+      folder,
+    }) as Promise<import('../src/shared/api').FolderContents>;
+
+  it('counts everything below a folder, and adds up to the list', async () => {
+    await importReport([
+      ...['a', 'b', 'c'].map((name) => phoneFile(`DCIM/Camera/${name}.jpg`, `${name}1`)),
+      phoneFile('DCIM/Camera/Edits/d.jpg', 'd22'),
+      phoneFile('Pictures/WhatsApp Images/e.jpg', 'e333'),
+      phoneFile('top.jpg', 'top'),
+    ]);
+    await service.addFolder(disk.root);
+    await compareAll();
+    const top = await folders();
+    expect(top.folders.map(({ name, files }) => [name, files])).toEqual([
+      ['DCIM', 4],
+      ['Pictures', 1],
+    ]);
+    expect(top.files.map((row) => row.path)).toEqual(['top.jpg']);
+    const list = await rows('not-found');
+    expect(top.folders.reduce((sum, folder) => sum + folder.files, top.ownFiles)).toBe(list.total);
+
+    const camera = await folders('DCIM/Camera');
+    expect(camera.folders).toMatchObject([{ path: 'DCIM/Camera/Edits', files: 1, bytes: 3 }]);
+    expect(camera.files.map((row) => row.path)).toEqual([
+      'DCIM/Camera/a.jpg',
+      'DCIM/Camera/b.jpg',
+      'DCIM/Camera/c.jpg',
+    ]);
+
+    // The search narrows the folders too.
+    const found = await folders('', 'edits');
+    expect(found.folders.map(({ name, files }) => [name, files])).toEqual([['DCIM', 1]]);
+  });
+
+  it('shows at most 500 files of a folder itself', async () => {
+    await importReport(
+      Array.from({ length: 501 }, (_, i) =>
+        phoneFile(`Big/${String(i).padStart(3, '0')}.jpg`, `x${i}`),
+      ),
+    );
+    await service.addFolder(disk.root);
+    await compareAll();
+    const big = await folders('Big');
+    expect([big.files.length, big.ownFiles]).toEqual([500, 501]);
+  });
+});

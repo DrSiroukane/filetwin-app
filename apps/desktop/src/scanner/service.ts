@@ -7,6 +7,7 @@ import {
   compareSides,
   FILE_KINDS,
   type FileKind,
+  FolderTree,
   kindOf,
   type Match,
   type MediaDetails,
@@ -18,19 +19,21 @@ import {
   writeResult,
 } from '@filetwin/core';
 import { type Language, ltr, type Messages, messagesFor } from '@filetwin/i18n';
-import type {
-  Clearing,
-  Details,
-  Direction,
-  Mode,
-  Place,
-  Progress,
-  Request,
-  ResultGroup,
-  Row,
-  Rows,
-  State,
-  Storage,
+import {
+  type Clearing,
+  type Details,
+  type Direction,
+  FOLDER_FILES,
+  type FolderContents,
+  type Mode,
+  type Place,
+  type Progress,
+  type Request,
+  type ResultGroup,
+  type Row,
+  type Rows,
+  type State,
+  type Storage,
 } from '../shared/api';
 import { driveName, explain } from '../shared/reasons';
 import { separatorFor, toCsv } from './csv';
@@ -109,6 +112,13 @@ interface Part {
   roots?: string[];
 }
 
+/** A result placed in the folder tree, by its number in its direction. */
+interface Placed {
+  path: string;
+  size: number;
+  i: number;
+}
+
 /** Identifies a phone file in the user's answers: the same path with other content is another file. */
 const phoneFileKey = (file: ReportFile) =>
   `${file.volume}\n${file.path}\n${file.hash ?? file.size}`;
@@ -149,6 +159,7 @@ export class Service {
   private error: string | null = null;
   private running: { controller: AbortController; done: Promise<void> } | null = null;
   private sorted: { key: string; matches: number[]; bytes: number } | null = null;
+  private tree: { key: string; tree: FolderTree<Placed> } | null = null;
   private t: Messages;
 
   constructor(private readonly options: Options) {
@@ -210,6 +221,8 @@ export class Service {
         return this.storage();
       case 'getRows':
         return this.getRows(request);
+      case 'getFolders':
+        return this.getFolders(request);
       case 'getDetails':
         return this.getDetails(request.index);
       case 'decide':
@@ -802,6 +815,35 @@ export class Service {
       rows: matches
         .slice(offset, offset + limit)
         .map((i) => toRow(part.matches[i] as Match<Copy>, part.start + i, this.mode, part, this.t)),
+    };
+  }
+
+  /** One folder of the results' tree. The tree is made once for a group and a search. */
+  private getFolders({
+    direction,
+    group,
+    search,
+    folder,
+  }: Extract<Request, { type: 'getFolders' }>): FolderContents {
+    const part = this.parts?.find((candidate) => candidate.direction === direction);
+    if (!part) return { folders: [], files: [], ownFiles: 0 };
+    const key = JSON.stringify([this.revision, direction, group, search]);
+    if (this.tree?.key !== key) {
+      const { matches } = select(part.matches, group, search, 'path');
+      const placed = matches.map((i) => {
+        const match = part.matches[i] as Match<Copy>;
+        // As the list shows them: from the side's folder, or as on the phone.
+        return { path: fromFolder(match.file.path, part.roots), size: match.file.size, i };
+      });
+      this.tree = { key, tree: new FolderTree(placed, part.roots ? '\\' : '/') };
+    }
+    const { folders, files, ownFiles } = this.tree.tree.contents(folder, FOLDER_FILES);
+    return {
+      folders,
+      files: files.map(({ i }) =>
+        toRow(part.matches[i] as Match<Copy>, part.start + i, this.mode, part, this.t),
+      ),
+      ownFiles,
     };
   }
 

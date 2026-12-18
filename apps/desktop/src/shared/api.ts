@@ -47,6 +47,14 @@ export const requestSchema = z.discriminatedUnion('type', [
     offset: z.int().nonnegative(),
     limit: z.int().positive().max(500),
   }),
+  z.object({
+    type: z.literal('getFolders'),
+    direction: z.enum(DIRECTIONS),
+    group: z.enum(RESULT_GROUPS),
+    search: z.string().max(500),
+    /** "" is the top. */
+    folder: z.string().max(8192),
+  }),
   z.object({ type: z.literal('getDetails'), index: z.int().nonnegative() }),
   z.object({
     type: z.literal('decide'),
@@ -161,6 +169,17 @@ export interface Row {
   fullPath: string;
 }
 
+/** A folder's subfolders with their totals, and its own files (BR-UI-08). */
+export interface FolderContents {
+  folders: { path: string; name: string; files: number; bytes: number; hasFolders: boolean }[];
+  /** At most FOLDER_FILES of them. */
+  files: Row[];
+  ownFiles: number;
+}
+
+/** Files shown in one folder. The search finds the others. */
+export const FOLDER_FILES = 500;
+
 export interface Rows {
   total: number;
   bytes: number;
@@ -228,6 +247,9 @@ export interface Api {
   start(fromScratch: boolean): Promise<void>;
   stop(): Promise<void>;
   getRows(options: Omit<Extract<Request, { type: 'getRows' }>, 'type'>): Promise<Rows>;
+  getFolders(
+    options: Omit<Extract<Request, { type: 'getFolders' }>, 'type'>,
+  ): Promise<FolderContents>;
   getDetails(index: number): Promise<Details | null>;
   /** Says whether a probable match is the same photo or video. Null removes the answer. */
   decide(index: number, suggestion: number, decision: 'same' | 'different' | null): Promise<void>;

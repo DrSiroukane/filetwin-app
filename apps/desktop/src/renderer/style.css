@@ -465,6 +465,50 @@ details ul {
 .list .size {
   padding-inline-start: 16px;
 }
+.modes.view {
+  grid-template-columns: 1fr 1fr;
+  min-width: 180px;
+}
+.tree {
+  flex: 1;
+  min-width: 0;
+  min-height: 200px;
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+}
+.tree [role="treeitem"] {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto 80px;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding-inline-end: 10px;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+}
+.tree [role="treeitem"]:hover {
+  background: var(--page);
+}
+.tree [aria-selected="true"] {
+  background: var(--accent-soft);
+}
+.tree [role="treeitem"]:focus-visible {
+  outline-offset: -2px;
+}
+.tree .tree-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tree .folder-line .tree-name {
+  font-weight: 600;
+}
+.tree .size {
+  text-align: end;
+}
+.tree .more {
+  padding-block: 8px;
+}
 .empty {
   margin: 40px auto;
 }

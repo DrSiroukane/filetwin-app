@@ -20,6 +20,7 @@ import {
 import { ContextMenu, type MenuItem } from './ContextMenu';
 import { FileDetails } from './FileDetails';
 import { FileList } from './FileList';
+import { FolderView } from './FolderView';
 import { rightToLeft, text } from './i18n';
 import { Path } from './Path';
 import { useToast } from './Toast';
@@ -132,6 +133,7 @@ function Directions({
 const MIN_WIDTH = 260;
 const MAX_WIDTH = 720;
 const WIDTH_KEY = 'details-width';
+const VIEW_KEY = 'results-view';
 
 /** Between the list and the details. It can be dragged, or moved with the arrow keys. */
 function Divider({ width, onChange }: { width: number; onChange: (width: number) => void }) {
@@ -186,6 +188,14 @@ function Comparison({ summary, state, run }: { summary: Summary; state: State; r
   const [group, setGroup] = useState<ResultGroup>('not-found');
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<'path' | 'size' | 'date'>('path');
+  // List or folders, remembered (BR-UI-08).
+  const [view, setView] = useState<'list' | 'folders'>(() =>
+    localStorage.getItem(VIEW_KEY) === 'folders' ? 'folders' : 'list',
+  );
+  const showAs = (next: 'list' | 'folders') => {
+    setView(next);
+    localStorage.setItem(VIEW_KEY, next);
+  };
   const [selected, setSelected] = useState<number | null>(null);
   const [menu, setMenu] = useState<{ row: Row; x: number; y: number } | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
@@ -301,7 +311,19 @@ function Comparison({ summary, state, run }: { summary: Summary; state: State; r
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
-          <label>
+          <fieldset className="modes view" aria-label={t.view.label}>
+            {(['list', 'folders'] as const).map((option) => (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={view === option}
+                onClick={() => showAs(option)}
+              >
+                {t.view[option]}
+              </button>
+            ))}
+          </fieldset>
+          <label hidden={view === 'folders'}>
             {t.sortBy}{' '}
             <select value={sort} onChange={(event) => setSort(event.target.value as typeof sort)}>
               <option value="path">{t.sort.path}</option>
@@ -320,13 +342,23 @@ function Comparison({ summary, state, run }: { summary: Summary; state: State; r
           </button>
         </div>
         <div className="split">
-          <FileList
-            key={`${part.direction} ${group} ${sort} ${search} ${summary.revision}`}
-            query={{ direction: part.direction, group, search, sort }}
-            selected={selected}
-            onSelect={setSelected}
-            onMenu={(row, x, y) => setMenu({ row, x, y })}
-          />
+          {view === 'list' ? (
+            <FileList
+              key={`${part.direction} ${group} ${sort} ${search} ${summary.revision}`}
+              query={{ direction: part.direction, group, search, sort }}
+              selected={selected}
+              onSelect={setSelected}
+              onMenu={(row, x, y) => setMenu({ row, x, y })}
+            />
+          ) : (
+            <FolderView
+              key={`${part.direction} ${group} ${search} ${summary.revision}`}
+              query={{ direction: part.direction, group, search }}
+              selected={selected}
+              onSelect={setSelected}
+              onMenu={(row, x, y) => setMenu({ row, x, y })}
+            />
+          )}
           {selected !== null && <Divider width={width} onChange={resize} />}
           {selected !== null && (
             <FileDetails

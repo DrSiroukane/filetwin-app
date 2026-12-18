@@ -134,6 +134,10 @@ export const en = (f: Format) => {
         savedForPhone: (path: string) =>
           `Saved as ${ltr(path)}. Copy it to your phone and open it in FileTwin there.`,
         showInFolder: 'Show in folder',
+        view: { label: 'Show as', list: 'List', folders: 'Folders' },
+        tree: 'Files by folder',
+        moreInFolder: (shown: number, total: number) =>
+          `Showing ${f.count(shown)} of ${files(total)} in this folder. Search to find the others.`,
         width: 'Width of the details',
         menu: {
           details: 'Show details',
@@ -451,6 +455,10 @@ export const en = (f: Format) => {
             one: `${files(count)} from the results is no longer on this phone, or not shared with FileTwin.`,
             other: `${files(count)} from the results are no longer on this phone, or not shared with FileTwin.`,
           }),
+        view: { list: 'List', folders: 'Folders' },
+        allFolders: 'All folders',
+        folder: (name: string, count: number, bytes: number) =>
+          `${name}: ${files(count)}, ${f.bytes(bytes)}`,
         noAccess: 'FileTwin has no access to your photos and videos.',
         bySize: 'Largest first. Sort by folder',
         byFolder: 'By folder. Sort by size',

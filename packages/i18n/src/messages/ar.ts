@@ -165,6 +165,10 @@ export const ar = (f: Format): Messages => {
         savedForPhone: (path: string) =>
           `حُفظ باسم ${ltr(path)}. انسخه إلى هاتفك وافتحه في FileTwin هناك.`,
         showInFolder: 'إظهار في المجلد',
+        view: { label: 'العرض', list: 'قائمة', folders: 'مجلدات' },
+        tree: 'الملفات حسب المجلد',
+        moreInFolder: (shown: number, total: number) =>
+          `يُعرض ${f.count(shown)} من ${files(total)} في هذا المجلد. ابحث للعثور على البقية.`,
         width: 'عرض التفاصيل',
         menu: {
           details: 'إظهار التفاصيل',
@@ -470,6 +474,10 @@ export const ar = (f: Format): Messages => {
           `لا يوجد أي من هذه الملفات على هذا الهاتف. النتائج تخص: ${device}.`,
         missing: (count: number) =>
           `${files(count)} من النتائج لم تعد على هذا الهاتف، أو ليست مشاركة مع FileTwin.`,
+        view: { list: 'قائمة', folders: 'مجلدات' },
+        allFolders: 'كل المجلدات',
+        folder: (name: string, count: number, bytes: number) =>
+          `${name}: ${files(count)}، ${f.bytes(bytes)}`,
         noAccess: 'ليس لدى FileTwin وصول إلى صورك وفيديوهاتك.',
         bySize: 'الأكبر أولًا. الترتيب حسب المجلد',
         byFolder: 'حسب المجلد. الترتيب حسب الحجم',
