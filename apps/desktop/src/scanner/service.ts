@@ -17,6 +17,7 @@ import {
   type UnreadReason,
   writeResult,
 } from '@filetwin/core';
+import { type Language, ltr, type Messages, messagesFor } from '@filetwin/i18n';
 import type {
   Clearing,
   Details,
@@ -31,7 +32,7 @@ import type {
   State,
   Storage,
 } from '../shared/api';
-import { explain } from '../shared/reasons';
+import { driveName, explain } from '../shared/reasons';
 import { separatorFor, toCsv } from './csv';
 import { Database, type Folder, type StoredFile } from './database';
 import type { Drive, ListDrives } from './drives';
@@ -56,7 +57,7 @@ class Copy {
    * Its folder is shared by all its files.
    */
   constructor(
-    private readonly folder: { lastLetter: string; drive: string },
+    private readonly folder: { lastLetter: string; label: string },
     file: StoredFile,
     private readonly seen: number,
   ) {
@@ -75,8 +76,14 @@ class Copy {
     return this.folder.lastLetter + this.stored;
   }
 
+  /** The drive's own name, and its letter. Results files keep it as Windows gives it. */
   get drive() {
-    return this.folder.drive;
+    return `${this.folder.label} (${this.folder.lastLetter})`;
+  }
+
+  /** The drive's name in a language. */
+  driveIn(t: Messages) {
+    return `${driveName(this.folder.label, t)} (${this.folder.lastLetter})`;
   }
 
   get modifiedAt() {
@@ -116,6 +123,8 @@ interface Options {
   listDrives: ListDrives;
   /** Called when the state changed. With `progress` alone, only that part did. */
   onChange: (change: Pick<State, 'progress'>) => void;
+  /** For errors, explanations and tables. English if not given. */
+  language?: Language;
 }
 
 const ALGORITHM = 'sha256';
@@ -140,10 +149,20 @@ export class Service {
   private error: string | null = null;
   private running: { controller: AbortController; done: Promise<void> } | null = null;
   private sorted: { key: string; matches: number[]; bytes: number } | null = null;
+  private t: Messages;
 
   constructor(private readonly options: Options) {
-    this.database = new Database(join(options.dataFolder, 'filetwin.db'));
+    this.t = messagesFor(options.language ?? 'en');
+    this.database = new Database(
+      join(options.dataFolder, 'filetwin.db'),
+      this.t.desktop.errors.newerData,
+    );
     this.savedReport = join(options.dataFolder, 'report.filetwin.gz');
+  }
+
+  /** Errors, explanations and tables follow the app's language (BR-UI-05). */
+  setLanguage(language: Language) {
+    this.t = messagesFor(language);
   }
 
   /** Loads the last report and settings, and compares with what earlier scans found. */
@@ -159,7 +178,7 @@ export class Service {
     }
     try {
       await stat(this.savedReport);
-      this.report = await loadReport(this.savedReport);
+      this.report = await loadReport(this.savedReport, this.t);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') this.error = messageOf(error);
     }
@@ -242,7 +261,7 @@ export class Service {
 
   async importReport(path: string) {
     this.requireIdle();
-    const report = await loadReport(path);
+    const report = await loadReport(path, this.t);
     // Copied only once it is known to be good. The user may delete the original.
     await mkdir(this.options.dataFolder, { recursive: true });
     const temporary = `${this.savedReport}.tmp`;
@@ -261,22 +280,20 @@ export class Service {
     const drives = await this.drives();
     const drive = [...drives.values()].find(({ letter }) => letter === path.slice(0, 2));
     if (!drive) {
-      throw new Error(
-        'Choose a folder on this computer or on a USB drive. Network folders are not supported yet.',
-      );
+      throw new Error(this.t.desktop.errors.network);
     }
     const inside = path.slice(2) || '\\';
     const onDrive = this.database.folders().filter((folder) => folder.driveId === drive.id);
     const existing = onDrive.filter((folder) => folder.place === place);
     const container = existing.find((folder) => contains(folder.path, inside));
     if (container) {
-      throw new Error(`This folder is already included in ${fullPath(container)}.`);
+      throw new Error(this.t.desktop.errors.included(fullPath(container)));
     }
     // A file is never its own copy (BR-MATCH-11).
     const other = otherSide(place);
     if (other && onDrive.some((folder) => folder.place === other && folder.path === inside)) {
       throw new Error(
-        `This folder is already on side ${other.toUpperCase()}. A folder can't be on both sides.`,
+        this.t.desktop.errors.bothSides(this.t.common.sides[other === 'a' ? 'a' : 'b']),
       );
     }
     this.database.transaction(() => {
@@ -404,13 +421,13 @@ export class Service {
   private start(fromScratch: boolean) {
     this.requireIdle();
     if (this.mode === 'phone') {
-      if (!this.report) throw new Error('Open a phone report first.');
-      if (this.folders().length === 0) throw new Error('Add a folder first.');
+      if (!this.report) throw new Error(this.t.desktop.errors.openReport);
+      if (this.folders().length === 0) throw new Error(this.t.desktop.errors.addFolder);
     } else {
       const folders = this.folders();
       for (const side of ['a', 'b'] as const) {
         if (!folders.some((folder) => folder.place === side)) {
-          throw new Error(`Add a folder to side ${side.toUpperCase()} first.`);
+          throw new Error(this.t.desktop.errors.addToSide(this.t.common.sides[side]));
         }
       }
     }
@@ -644,7 +661,7 @@ export class Service {
     const found = this.matchAt(index);
     const match = found?.match;
     const file = match?.result === 'probable' ? match.suggestions[suggestion]?.file : undefined;
-    if (!found || !match || !file) throw new Error('This file is no longer in the results.');
+    if (!found || !match || !file) throw new Error(this.t.desktop.errors.gone);
     this.database.saveDecision(
       {
         phoneFile: found.source ? sideFileKey(found.source) : phoneFileKey(match.file),
@@ -784,7 +801,7 @@ export class Service {
       bytes,
       rows: matches
         .slice(offset, offset + limit)
-        .map((i) => toRow(part.matches[i] as Match<Copy>, part.start + i, this.mode, part)),
+        .map((i) => toRow(part.matches[i] as Match<Copy>, part.start + i, this.mode, part, this.t)),
     };
   }
 
@@ -809,17 +826,17 @@ export class Service {
         durationMs: match.file.durationMs,
       },
       result: match.result,
-      reason: match.result === 'not-checked' ? explain(match.doubt, this.mode) : null,
-      files: filesOf(match).map(({ path, drive, seenAt, volume, size, details }, i) => ({
-        path,
-        drive,
-        seenAt,
-        connected: drives.has(volume),
+      reason: match.result === 'not-checked' ? explain(match.doubt, this.mode, this.t) : null,
+      files: filesOf(match).map((file, i) => ({
+        path: file.path,
+        drive: file.driveIn(this.t),
+        seenAt: file.seenAt,
+        connected: drives.has(file.volume),
         ...(match.result === 'probable' && {
           probable: {
             clues: match.suggestions[i]?.clues ?? [],
             decision: match.suggestions[i]?.decision ?? null,
-            facts: { size, ...details },
+            facts: { size: file.size, ...file.details },
           },
         }),
       })),
@@ -840,18 +857,18 @@ export class Service {
 
   async exportResults(kind: 'phone' | 'csv', path: string, locale: string) {
     const { report, parts } = this;
-    if (!parts) throw new Error('There is nothing to export yet.');
+    if (!parts) throw new Error(this.t.desktop.errors.nothingToExport);
     if (kind === 'csv') {
       const csvParts = parts.map(({ direction, matches }) => ({
         ...(direction !== 'phone' && { side: direction === 'a' ? ('A' as const) : ('B' as const) }),
         matches,
       }));
-      await writeFile(path, toCsv(csvParts, separatorFor(locale), this.mode));
+      await writeFile(path, toCsv(csvParts, separatorFor(locale), this.mode, this.t));
       return;
     }
     const [part] = parts;
     if (this.mode !== 'phone' || !report || !part) {
-      throw new Error('Only a comparison with a phone can be saved for the phone.');
+      throw new Error(this.t.desktop.errors.onlyPhone);
     }
     const lines = writeResult(
       {
@@ -875,7 +892,7 @@ export class Service {
   }
 
   private requireIdle() {
-    if (this.running) throw new Error('A scan is running. Stop it first.');
+    if (this.running) throw new Error(this.t.desktop.errors.running);
   }
 
   private addProblem(path: string) {
@@ -936,10 +953,7 @@ const isMedia = (path: string) =>
 
 /** Makes the files of one folder, which share what they know about it. */
 function copiesOf(folder: Folder) {
-  const shared = {
-    lastLetter: folder.lastLetter,
-    drive: `${folder.driveLabel} (${folder.lastLetter})`,
-  };
+  const shared = { lastLetter: folder.lastLetter, label: folder.driveLabel };
   return (file: StoredFile) => new Copy(shared, file, file.seenAt);
 }
 
@@ -967,19 +981,22 @@ export function fromFolder(path: string, roots: readonly string[] = []): string 
   return path;
 }
 
-function toRow(match: Match<Copy>, index: number, mode: Mode, part: Part): Row {
+function toRow(match: Match<Copy>, index: number, mode: Mode, part: Part, t: Messages): Row {
   const { size, modifiedAt } = match.file;
   const path = fromFolder(match.file.path, part.roots);
   const copies = match.result === 'not-checked' ? [] : filesOf(match);
   const first =
     copies[0] && (part.roots ? fromFolder(copies[0].path, part.searched) : copies[0].path);
   const confirmed = match.result === 'probable' && match.suggestions[0]?.decision === 'same';
+  const notes = t.desktop.notes;
   const note =
     match.result === 'not-checked'
-      ? explain(match.doubt, mode)
+      ? explain(match.doubt, mode, t)
       : match.result === 'probable'
-        ? `${confirmed ? 'You said it is the same' : 'Probably'}: ${first}`
-        : (first ?? '');
+        ? (confirmed ? notes.saidSame : notes.probably)(first ?? '')
+        : first
+          ? ltr(first)
+          : '';
   const fullPath = match.file.path;
   return { index, path, size, modifiedAt, note, copies: copies.length, fullPath };
 }

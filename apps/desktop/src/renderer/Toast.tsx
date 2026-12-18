@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
+import { text } from './i18n';
 
 interface Action {
   label: string;
@@ -60,7 +61,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <button
             type="button"
             className="plain"
-            aria-label="Close the message"
+            aria-label={text().desktop.toastClose}
             onClick={() => setMessage(null)}
           >
             ×

@@ -1,4 +1,5 @@
 // Between the main process and the scanner process. The window never sends these directly.
+import type { Language } from '@filetwin/i18n';
 import type { Clearing, Place, Request, State } from './api';
 
 export type Command =
@@ -8,6 +9,7 @@ export type Command =
   /** Only from the main process, after the user confirmed (BR-UI-03). */
   | { type: 'clear'; what: Clearing }
   | { type: 'technicalDetails' }
+  | { type: 'setLanguage'; language: Language }
   | { type: 'locate'; index: number; copy: number | null }
   | { type: 'exportResults'; kind: 'phone' | 'csv'; path: string; locale: string };
 

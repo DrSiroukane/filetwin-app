@@ -1,13 +1,7 @@
 import type { LocatedFile, Match } from '@filetwin/core';
+import type { Messages } from '@filetwin/i18n';
 import type { Mode } from '../shared/api';
 import { explain, explainClues } from '../shared/reasons';
-
-const LABELS = {
-  identical: 'Identical',
-  probable: 'Probably the same',
-  'not-found': 'Not found',
-  'not-checked': 'Not checked',
-} as const;
 
 /** A spreadsheet runs a cell that starts with one of these as a formula. */
 const FORMULA = /^[=+\-@\t\r]/;
@@ -34,19 +28,19 @@ export interface CsvPart {
 }
 
 /** A table for spreadsheets, with one line per phone file, or per checked file of each side. */
-export function toCsv(parts: CsvPart[], separator: Separator, mode: Mode = 'phone'): string {
+export function toCsv(parts: CsvPart[], separator: Separator, mode: Mode, t: Messages): string {
   const sides = mode === 'folders';
   const rows = parts.flatMap(({ side, matches }) =>
     matches.map((match) => [
-      ...(sides ? [side ?? ''] : []),
+      ...(sides ? [side ? t.common.sides[side === 'A' ? 'a' : 'b'] : ''] : []),
       match.file.path,
       match.file.size,
       match.file.modifiedAt ?? '',
-      LABELS[match.result],
+      t.common.results[match.result],
       match.result === 'not-checked'
-        ? explain(match.doubt, mode)
+        ? explain(match.doubt, mode, t)
         : match.result === 'probable'
-          ? explainClues(match.suggestions[0]?.clues ?? [])
+          ? explainClues(match.suggestions[0]?.clues ?? [], t)
           : '',
       match.result === 'identical'
         ? match.copies.map((copy) => copy.path).join(' | ')
@@ -55,13 +49,14 @@ export function toCsv(parts: CsvPart[], separator: Separator, mode: Mode = 'phon
           : '',
     ]),
   );
+  const table = t.desktop.table;
   const header = [
-    ...(sides ? ['Side', 'File'] : ['Phone file']),
-    'Size in bytes',
-    'Modified',
-    'Result',
-    'Reason',
-    'Copies',
+    ...(sides ? [table.side, table.file] : [table.phoneFile]),
+    table.size,
+    table.modified,
+    table.result,
+    table.reason,
+    table.copies,
   ];
   // Excel needs the mark at the start to read accents and Arabic correctly.
   return `\uFEFF${[header, ...rows].map((row) => row.map(cell).join(separator)).join('\r\n')}\r\n`;

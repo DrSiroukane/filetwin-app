@@ -20,76 +20,47 @@ import {
 import { ContextMenu, type MenuItem } from './ContextMenu';
 import { FileDetails } from './FileDetails';
 import { FileList } from './FileList';
+import { rightToLeft, text } from './i18n';
+import { Path } from './Path';
 import { useToast } from './Toast';
-import { formatBytes, formatCount, formatFiles } from './text';
+import { formatBytes, formatCount } from './text';
 
 type Run = (action: () => Promise<unknown>) => void;
 
-const LABELS: Record<ResultGroup, string> = {
-  'not-found': 'Not found',
-  probable: 'Probably the same',
-  identical: 'Identical',
-  'not-checked': 'Not checked',
-};
-
-const EXPLANATIONS: Record<ResultGroup, string> = {
-  'not-found': 'No file with the same content is in the folders you searched.',
-  probable:
-    'Not identical, but probably another version, such as a smaller copy made by a messaging app. Compare them, and say whether they are the same.',
-  identical: 'At least one file with exactly the same content is in the folders you searched.',
-  'not-checked': "FileTwin can't tell if these files are on the computer. Select one to see why.",
-};
-
-const FOLDER_EXPLANATIONS: Partial<Record<ResultGroup, string>> = {
-  'not-checked': "FileTwin can't tell if these files are on the other side. Select one to see why.",
-};
-
-/** "A" for side A's files. */
-const sideName = (direction: Direction) => direction.toUpperCase();
-const otherName = (direction: Direction) => (direction === 'a' ? 'B' : 'A');
+/** "A" for side A's files, in the user's language. */
+const sideName = (direction: Direction) => text().common.sides[direction === 'b' ? 'b' : 'a'];
+const otherName = (direction: Direction) => text().common.sides[direction === 'a' ? 'b' : 'a'];
 
 function Running({ progress, mode, run }: { progress: Progress; mode: Mode; run: Run }) {
   const { phase, files, filesTotal, bytes, bytesTotal } = progress;
+  const t = text().desktop.results;
   return (
     <div className="centered">
-      <h2>
-        {phase === 'listing'
-          ? 'Looking for files…'
-          : phase === 'details'
-            ? 'Looking for other versions…'
-            : 'Reading possible copies…'}
-      </h2>
+      <h2>{phase === 'listing' ? t.listing : phase === 'details' ? t.details : t.reading}</h2>
       {phase === 'details' && (
         <>
-          <progress aria-label="Reading dates" value={files} max={Math.max(filesTotal, 1)} />
-          <p>
-            {formatCount(files)} of {formatFiles(filesTotal)}
-          </p>
-          <p className="muted">Only dates and sizes are read, once for each photo or video.</p>
+          <progress aria-label={t.readingDates} value={files} max={Math.max(filesTotal, 1)} />
+          <p>{t.progress(files, filesTotal)}</p>
+          <p className="muted">{t.detailsNote}</p>
         </>
       )}
       {phase === 'listing' && (
         <>
-          <progress aria-label="Looking for files" />
-          <p>{formatFiles(files)} found</p>
+          <progress aria-label={t.listing} />
+          <p>{t.found(files)}</p>
         </>
       )}
       {phase === 'reading' && (
         <>
-          <progress aria-label="Reading files" value={bytes} max={Math.max(bytesTotal, 1)} />
+          <progress aria-label={t.readingFiles} value={bytes} max={Math.max(bytesTotal, 1)} />
           <p>
-            {formatCount(files)} of {formatFiles(filesTotal)}, {formatBytes(bytes)} of{' '}
-            {formatBytes(bytesTotal)}
+            {t.progress(files, filesTotal)}, {t.progressBytes(bytes, bytesTotal)}
           </p>
-          <p className="muted">
-            {mode === 'phone'
-              ? 'Only files with the same size as a phone file are read.'
-              : 'Only files whose size is on both sides are read.'}
-          </p>
+          <p className="muted">{mode === 'phone' ? t.phoneNote : t.foldersNote}</p>
         </>
       )}
       <button type="button" className="secondary" onClick={() => run(() => window.filetwin.stop())}>
-        Stop
+        {t.stop}
       </button>
     </div>
   );
@@ -97,19 +68,18 @@ function Running({ progress, mode, run }: { progress: Progress; mode: Mode; run:
 
 function Problems({ problems }: { problems: State['problems'] }) {
   if (problems.count === 0) return null;
+  const t = text().desktop.results;
   return (
     <details className="notice">
-      <summary>
-        {problems.count === 1
-          ? '1 file or folder could not be opened'
-          : `${formatCount(problems.count)} files or folders could not be opened`}
-      </summary>
+      <summary>{t.problems(problems.count)}</summary>
       <ul>
         {problems.examples.map((path) => (
-          <li key={path}>{path}</li>
+          <li key={path}>
+            <Path>{path}</Path>
+          </li>
         ))}
       </ul>
-      {problems.count > problems.examples.length && <p>And others.</p>}
+      {problems.count > problems.examples.length && <p>{t.andOthers}</p>}
     </details>
   );
 }
@@ -122,8 +92,8 @@ function AllFound({ part }: { part: DirectionSummary }) {
   return (
     <p className="success" role="status">
       {direction === 'phone'
-        ? 'Every phone file has an identical copy in the folders you searched.'
-        : `Every checked file from side ${sideName(direction)} has an identical copy on side ${otherName(direction)}.`}
+        ? text().desktop.results.allFoundPhone
+        : text().desktop.results.allFoundSide(sideName(direction), otherName(direction))}
     </p>
   );
 }
@@ -137,8 +107,9 @@ function Directions({
   direction: Direction;
   onChange: (direction: Direction) => void;
 }) {
+  const t = text().desktop.results;
   return (
-    <div className="directions" role="tablist" aria-label="Whose files">
+    <div className="directions" role="tablist" aria-label={t.whose}>
       {summary.directions.map((part) => (
         <button
           key={part.direction}
@@ -147,10 +118,10 @@ function Directions({
           aria-selected={part.direction === direction}
           onClick={() => onChange(part.direction)}
         >
-          Files from side {sideName(part.direction)}
+          {t.filesFrom(sideName(part.direction))}
           <span className="muted">
             {' '}
-            · {formatCount(part.totals['not-found'].files)} not on side {otherName(part.direction)}
+            · {t.notOn(part.totals['not-found'].files, otherName(part.direction))}
           </span>
         </button>
       ))}
@@ -164,6 +135,8 @@ const WIDTH_KEY = 'details-width';
 
 /** Between the list and the details. It can be dragged, or moved with the arrow keys. */
 function Divider({ width, onChange }: { width: number; onChange: (width: number) => void }) {
+  // In Arabic the details are on the left, so moving towards the list is to the right.
+  const towardsList = rightToLeft() ? -1 : 1;
   const set = (value: number) =>
     onChange(Math.round(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, value))));
   const drag = (event: PointerEvent<HTMLDivElement>) => {
@@ -171,14 +144,20 @@ function Divider({ width, onChange }: { width: number; onChange: (width: number)
     const from = width;
     const handle = event.currentTarget;
     handle.setPointerCapture(event.pointerId);
-    const move = (moved: globalThis.PointerEvent) => set(from + start - moved.clientX);
+    const move = (moved: globalThis.PointerEvent) =>
+      set(from + (start - moved.clientX) * towardsList);
     handle.addEventListener('pointermove', move);
     handle.addEventListener('pointerup', () => handle.removeEventListener('pointermove', move), {
       once: true,
     });
   };
   const keys = (event: KeyboardEvent) => {
-    const step = { ArrowLeft: 24, ArrowRight: -24, Home: MAX_WIDTH, End: -MAX_WIDTH }[event.key];
+    const step = {
+      ArrowLeft: 24 * towardsList,
+      ArrowRight: -24 * towardsList,
+      Home: MAX_WIDTH,
+      End: -MAX_WIDTH,
+    }[event.key];
     if (!step) return;
     event.preventDefault();
     set(width + step);
@@ -188,7 +167,7 @@ function Divider({ width, onChange }: { width: number; onChange: (width: number)
     <div
       role="separator"
       aria-orientation="vertical"
-      aria-label="Width of the details"
+      aria-label={text().desktop.results.width}
       aria-valuenow={width}
       aria-valuemin={MIN_WIDTH}
       aria-valuemax={MAX_WIDTH}
@@ -233,26 +212,27 @@ function Comparison({ summary, state, run }: { summary: Summary; state: State; r
     return () => window.removeEventListener('keydown', keys);
   }, []);
   const toast = useToast();
+  const t = text().desktop.results;
 
   const menuItems = (row: Row): MenuItem[] => {
-    const items: MenuItem[] = [{ label: 'Show details', run: () => setSelected(row.index) }];
+    const items: MenuItem[] = [{ label: t.menu.details, run: () => setSelected(row.index) }];
     if (state.mode === 'folders') {
       items.push({
-        label: 'Show in Explorer',
+        label: t.menu.show,
         run: () => run(() => window.filetwin.showCopy(row.index, null)),
       });
     } else if (row.copies > 0) {
       items.push({
-        label: 'Show the copy in Explorer',
+        label: t.menu.showCopy,
         run: () => run(() => window.filetwin.showCopy(row.index, 0)),
       });
     }
     items.push({
-      label: 'Copy path',
+      label: t.menu.copyPath,
       run: () =>
         run(async () => {
           await window.filetwin.copyText(row.fullPath);
-          toast('Path copied.');
+          toast(t.pathCopied);
         }),
     });
     return items;
@@ -262,10 +242,8 @@ function Comparison({ summary, state, run }: { summary: Summary; state: State; r
     run(async () => {
       const path = await window.filetwin.exportResults(kind);
       if (!path) return;
-      const where =
-        kind === 'phone' ? '. Copy it to your phone and open it in FileTwin there.' : '';
-      toast(`Saved as ${path}${where}`, {
-        label: 'Show in folder',
+      toast(kind === 'phone' ? t.savedForPhone(path) : t.saved(path), {
+        label: t.showInFolder,
         run: () => run(() => window.filetwin.showSaved()),
       });
     });
@@ -287,15 +265,10 @@ function Comparison({ summary, state, run }: { summary: Summary; state: State; r
           }}
         />
       )}
-      {!part.complete && (
-        <p className="notice">
-          Some folders were not searched completely, so files without a copy are listed under "Not
-          checked".
-        </p>
-      )}
+      {!part.complete && <p className="notice">{t.incomplete}</p>}
       <AllFound part={part} />
       <Problems problems={state.problems} />
-      <div className="tabs" role="tablist" aria-label="Results">
+      <div className="tabs" role="tablist" aria-label={t.tabs}>
         {RESULT_GROUPS.map((name) => (
           <button
             key={name}
@@ -308,40 +281,42 @@ function Comparison({ summary, state, run }: { summary: Summary; state: State; r
               setSelected(null);
             }}
           >
-            <span>{LABELS[name]}</span>
+            <span>{text().common.results[name]}</span>
             <strong>{formatCount(part.totals[name].files)}</strong>
             <span className="muted">{formatBytes(part.totals[name].bytes)}</span>
           </button>
         ))}
       </div>
-      <div id="files" role="tabpanel" aria-label={LABELS[group]} className="panel">
-        <p className="muted">{(folders && FOLDER_EXPLANATIONS[group]) || EXPLANATIONS[group]}</p>
-        {group === 'not-found' && <p className="muted">Searched: {part.searched.join(', ')}</p>}
+      <div id="files" role="tabpanel" aria-label={text().common.results[group]} className="panel">
+        <p className="muted">
+          {folders && group === 'not-checked' ? t.notCheckedOtherSide : t.explanations[group]}
+        </p>
+        {group === 'not-found' && <p className="muted">{t.searched(part.searched)}</p>}
         <div className="toolbar">
           <input
             ref={searchField}
             type="search"
-            placeholder="Search names and folders"
-            aria-label="Search names and folders"
+            placeholder={t.search}
+            aria-label={t.search}
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
           <label>
-            Sort by{' '}
+            {t.sortBy}{' '}
             <select value={sort} onChange={(event) => setSort(event.target.value as typeof sort)}>
-              <option value="path">Folder</option>
-              <option value="size">Largest first</option>
-              <option value="date">Newest first</option>
+              <option value="path">{t.sort.path}</option>
+              <option value="size">{t.sort.size}</option>
+              <option value="date">{t.sort.date}</option>
             </select>
           </label>
           <span className="spacer" />
           {!folders && (
             <button type="button" className="secondary" onClick={exportAs('phone')}>
-              Save for phone
+              {t.saveForPhone}
             </button>
           )}
           <button type="button" className="secondary" onClick={exportAs('csv')}>
-            Save as table
+            {t.saveTable}
           </button>
         </div>
         <div className="split">
@@ -381,28 +356,17 @@ export function Results({ state, run }: { state: State; run: Run }) {
   }, [comparedAt]);
 
   const has = (place: string) => folders.some((folder) => folder.place === place);
+  const t = text().desktop.results;
   let content =
     state.mode === 'phone' ? (
       <div className="centered muted">
-        <h2>Which phone files are already on this computer?</h2>
-        <p>
-          {!report
-            ? 'Start by opening a report from your phone.'
-            : !has('search')
-              ? 'Now choose where to search for copies.'
-              : 'Ready. Press Compare.'}
-        </p>
+        <h2>{t.phoneTitle}</h2>
+        <p>{!report ? t.noReport : !has('search') ? t.noSearch : t.readyPhone}</p>
       </div>
     ) : (
       <div className="centered muted">
-        <h2>Which files of one place are already in the other?</h2>
-        <p>
-          {!has('a')
-            ? 'Start by choosing a folder or drive for side A.'
-            : !has('b')
-              ? 'Now choose a folder or drive for side B.'
-              : 'Ready. Choose the kinds of files, then press Compare.'}
-        </p>
+        <h2>{t.foldersTitle}</h2>
+        <p>{!has('a') ? t.noSideA : !has('b') ? t.noSideB : t.readyFolders}</p>
       </div>
     );
   if (progress) content = <Running progress={progress} mode={state.mode} run={run} />;

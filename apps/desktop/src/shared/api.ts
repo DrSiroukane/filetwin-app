@@ -1,5 +1,6 @@
 // What the window can ask for, and what it gets back. Everything else is refused.
 import { FILE_KINDS, type FileKind } from '@filetwin/core';
+import { LANGUAGES, type Language } from '@filetwin/i18n';
 import { z } from 'zod';
 
 export const RESULT_GROUPS = ['not-found', 'probable', 'identical', 'not-checked'] as const;
@@ -12,6 +13,10 @@ export type Mode = (typeof MODES)[number];
 /** Where a folder is used: the phone mode's search, or side A or B. */
 export const PLACES = ['search', 'a', 'b'] as const;
 export type Place = (typeof PLACES)[number];
+
+/** Automatic follows Windows' language (BR-UI-05). */
+export const LANGUAGE_CHOICES = ['auto', ...LANGUAGES] as const;
+export type LanguageChoice = (typeof LANGUAGE_CHOICES)[number];
 
 /** Auto follows Windows (BR-UI-01). */
 export const APPEARANCES = ['auto', 'light', 'dark'] as const;
@@ -214,6 +219,9 @@ export interface Api {
   /** Opens the licences of Chromium, which Electron includes, in the browser. */
   openChromiumLicences(): Promise<string | null>;
   getAppearance(): Promise<Appearance>;
+  /** The choice, and the language it gives. */
+  getLanguage(): Promise<{ choice: LanguageChoice; language: Language }>;
+  setLanguage(choice: LanguageChoice): Promise<Language>;
   setAppearance(appearance: Appearance): Promise<void>;
   setKinds(kinds: FileKind[]): Promise<void>;
   removeFolder(id: number): Promise<void>;

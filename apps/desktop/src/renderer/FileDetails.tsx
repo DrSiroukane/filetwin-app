@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { Details, FileFacts } from '../shared/api';
 import { explainClues } from '../shared/reasons';
+import { text } from './i18n';
+import { Path } from './Path';
 import { formatBytes, formatDate } from './text';
 
 interface FileDetailsProps {
@@ -14,8 +16,9 @@ interface FileDetailsProps {
 }
 
 const ratio = ({ width, height }: FileFacts) =>
+  // Written as cameras and editors write them: 4000 × 3000.
   width && height ? `${width} × ${height}` : undefined;
-const seconds = (ms?: number) => (ms ? `${(ms / 1000).toFixed(1)} s` : undefined);
+const seconds = (ms?: number) => (ms ? text().desktop.details.seconds(ms / 1000) : undefined);
 
 /** The file and a probable match side by side. Differences are marked. */
 function Comparison({
@@ -27,20 +30,21 @@ function Comparison({
   computer: FileFacts;
   labels: [string, string];
 }) {
+  const t = text().desktop.details;
   const rows: [string, string | undefined, string | undefined][] = [
-    ['Size', formatBytes(phone.size), formatBytes(computer.size)],
+    [t.size, formatBytes(phone.size), formatBytes(computer.size)],
     [
-      'Taken',
+      t.taken,
       phone.capturedAt && formatDate(phone.capturedAt),
       computer.capturedAt && formatDate(computer.capturedAt),
     ],
     [
-      'Recorded',
+      t.recorded,
       phone.recordedAt && formatDate(phone.recordedAt),
       computer.recordedAt && formatDate(computer.recordedAt),
     ],
-    ['Size in pixels', ratio(phone), ratio(computer)],
-    ['Length', seconds(phone.durationMs), seconds(computer.durationMs)],
+    [t.pixels, ratio(phone), ratio(computer)],
+    [t.length, seconds(phone.durationMs), seconds(computer.durationMs)],
   ];
   return (
     <table className="facts">
@@ -66,13 +70,6 @@ function Comparison({
   );
 }
 
-const BADGES = {
-  identical: 'Identical',
-  probable: 'Probably the same',
-  'not-found': 'Not found',
-  'not-checked': 'Not checked',
-} as const;
-
 export function FileDetails({ index, width, revision, run, onClose }: FileDetailsProps) {
   const [details, setDetails] = useState<Details | null>(null);
   useEffect(() => {
@@ -87,30 +84,34 @@ export function FileDetails({ index, width, revision, run, onClose }: FileDetail
   }, [index, revision]);
 
   if (!details) return null;
-  const name = details.path.split(/[\\/]/).at(-1);
+  const all = text();
+  const t = all.desktop.details;
+  const name = details.path.split(/[\\/]/).at(-1) ?? '';
   const { direction } = details;
-  const side = direction.toUpperCase();
-  const other = direction === 'a' ? 'B' : 'A';
+  const side = all.common.sides[direction === 'b' ? 'b' : 'a'];
+  const other = all.common.sides[direction === 'a' ? 'b' : 'a'];
   const labels: [string, string] =
-    direction === 'phone' ? ['Phone', 'This file'] : [`Side ${side}`, `Side ${other}`];
+    direction === 'phone' ? [t.phone, t.thisFile] : [t.side(side), t.side(other)];
   const probable = details.result === 'probable';
   const answer = (copy: number, decision: 'same' | 'different' | null) => () =>
     run(() => window.filetwin.decide(index, copy, decision));
   return (
-    <section className="details" aria-label="File details" style={{ width }}>
+    <section className="details" aria-label={t.region} style={{ width }}>
       <div className="heading">
         <div>
-          <h3>{name}</h3>
-          <span className={`badge ${details.result}`}>{BADGES[details.result]}</span>
+          <h3>
+            <Path className="">{name}</Path>
+          </h3>
+          <span className={`badge ${details.result}`}>{all.common.results[details.result]}</span>
         </div>
         <button type="button" className="plain" onClick={onClose}>
-          Close
+          {all.common.close}
         </button>
       </div>
       <dl>
-        <dt>{direction === 'phone' ? 'On the phone' : `On side ${side}`}</dt>
+        <dt>{direction === 'phone' ? t.onPhone : t.onSide(side)}</dt>
         <dd>
-          {details.path}
+          <Path>{details.path}</Path>
           {details.source && (
             <span className="buttons">
               <span className="muted">{details.source.drive}</span>
@@ -118,57 +119,53 @@ export function FileDetails({ index, width, revision, run, onClose }: FileDetail
                 <button
                   type="button"
                   className="plain"
-                  aria-label="Show this file in Explorer"
+                  aria-label={t.showThis}
                   onClick={() => run(() => window.filetwin.showCopy(index, null))}
                 >
-                  Show in Explorer
+                  {t.show}
                 </button>
               ) : (
-                <span className="muted">The drive is not connected.</span>
+                <span className="muted">{t.notConnected}</span>
               )}
             </span>
           )}
         </dd>
-        <dt>Size</dt>
+        <dt>{t.size}</dt>
         <dd>{formatBytes(details.size)}</dd>
         {details.capturedAt && (
           <>
-            <dt>Taken</dt>
+            <dt>{t.taken}</dt>
             <dd>{formatDate(details.capturedAt)}</dd>
           </>
         )}
         {details.modifiedAt && (
           <>
-            <dt>Modified</dt>
+            <dt>{t.modified}</dt>
             <dd>{formatDate(details.modifiedAt)}</dd>
           </>
         )}
       </dl>
       {details.reason && <p className="notice">{details.reason}.</p>}
-      {probable && (
-        <p className="notice">
-          These are not identical copies. Open them and compare before you rely on them.
-        </p>
-      )}
+      {probable && <p className="notice">{t.notIdentical}</p>}
       {details.files.length > 0 && (
         <>
           <h4>
             {details.result === 'identical'
-              ? 'Identical copies'
+              ? t.identicalCopies
               : probable
-                ? 'Probably other versions'
-                : 'Possible copies'}
+                ? t.otherVersions
+                : t.possibleCopies}
           </h4>
           <ul>
             {details.files.map((file, copy) => (
               <li key={file.path}>
-                <p className="path">{file.path}</p>
-                <p className="muted">
-                  {file.drive}, seen {formatDate(file.seenAt)}
+                <p>
+                  <Path>{file.path}</Path>
                 </p>
+                <p className="muted">{t.seen(file.drive, formatDate(file.seenAt))}</p>
                 {file.probable && (
                   <>
-                    <p>{explainClues(file.probable.clues)}</p>
+                    <p>{explainClues(file.probable.clues, all)}</p>
                     <Comparison
                       phone={details.facts}
                       computer={file.probable.facts}
@@ -183,31 +180,31 @@ export function FileDetails({ index, width, revision, run, onClose }: FileDetail
                       className="plain"
                       onClick={() => run(() => window.filetwin.showCopy(index, copy))}
                     >
-                      Show in Explorer
+                      {t.show}
                     </button>
                   ) : (
-                    <p className="muted">The drive is not connected.</p>
+                    <p className="muted">{t.notConnected}</p>
                   )}
                 </div>
                 {file.probable &&
                   (file.probable.decision === 'same' ? (
                     <div className="buttons">
-                      <p className="success">You said it is the same photo or video.</p>
+                      <p className="success">{t.saidSame}</p>
                       <button type="button" className="plain" onClick={answer(copy, null)}>
-                        Undo
+                        {t.undo}
                       </button>
                     </div>
                   ) : (
                     <div className="buttons">
                       <button type="button" className="secondary" onClick={answer(copy, 'same')}>
-                        Same
+                        {t.same}
                       </button>
                       <button
                         type="button"
                         className="secondary"
                         onClick={answer(copy, 'different')}
                       >
-                        Not the same
+                        {t.notSame}
                       </button>
                     </div>
                   ))}

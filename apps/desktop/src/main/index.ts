@@ -1,5 +1,6 @@
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { type Language, messagesFor, pickLanguage } from '@filetwin/i18n';
 import {
   app,
   BrowserWindow,
@@ -17,7 +18,8 @@ import {
   type Appearance,
   type AppInfo,
   CLEARINGS,
-  type Clearing,
+  LANGUAGE_CHOICES,
+  type LanguageChoice,
   PLACES,
   requestSchema,
 } from '../shared/api';
@@ -27,7 +29,10 @@ const developmentUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERE
 const pagePath = join(import.meta.dirname, '../renderer/index.html');
 
 let window: BrowserWindow | null = null;
-const scanner = new ScannerProcess((change) => window?.webContents.send('change', change));
+const scanner = new ScannerProcess(
+  (change) => window?.webContents.send('change', change),
+  () => language,
+);
 
 /** Runs an action and returns its error as text, or null if it worked. */
 async function errorOf(action: () => Promise<unknown>): Promise<string | null> {
@@ -57,16 +62,44 @@ const parent = () => window as BrowserWindow;
  * Light or dark (BR-UI-01). Saved here rather than by the scanner, because the window needs it
  * before it opens. Electron then tells the page, the title bar and the dialogs.
  */
-const appearanceFile = () => join(app.getPath('userData'), 'appearance.json');
+const settingsFile = () => join(app.getPath('userData'), 'settings.json');
 const appearanceSchema = z.enum(APPEARANCES);
+const languageSchema = z.enum(LANGUAGE_CHOICES);
 
-function savedAppearance(): Appearance {
-  try {
-    return appearanceSchema.parse(JSON.parse(readFileSync(appearanceFile(), 'utf8')).appearance);
-  } catch {
-    return 'auto';
-  }
+interface Settings {
+  appearance: Appearance;
+  language: LanguageChoice;
 }
+
+/** Light or dark, and the language. Versions 0.5 and 0.6 kept only the appearance, elsewhere. */
+function savedSettings(): Settings {
+  const read = (name: string) => {
+    try {
+      return JSON.parse(readFileSync(join(app.getPath('userData'), name), 'utf8'));
+    } catch {
+      return {};
+    }
+  };
+  const saved = { ...read('appearance.json'), ...read('settings.json') };
+  return {
+    appearance: appearanceSchema.catch('auto').parse(saved.appearance),
+    language: languageSchema.catch('auto').parse(saved.language),
+  };
+}
+
+function saveSettings(change: Partial<Settings>) {
+  const temporary = `${settingsFile()}.tmp`;
+  writeFileSync(temporary, JSON.stringify({ ...savedSettings(), ...change }));
+  renameSync(temporary, settingsFile());
+}
+
+const savedAppearance = () => savedSettings().appearance;
+
+/** Automatic takes the first of Windows' languages that FileTwin speaks (BR-UI-05). */
+const languageOf = (choice: LanguageChoice): Language =>
+  choice === 'auto' ? pickLanguage(app.getPreferredSystemLanguages()) : choice;
+let language: Language = 'en';
+const t = () => messagesFor(language);
 
 function applyAppearance(appearance: Appearance) {
   nativeTheme.themeSource = appearance === 'auto' ? 'system' : appearance;
@@ -78,42 +111,25 @@ const pageColor = () => (nativeTheme.shouldUseDarkColors ? '#0F1419' : '#F4F6F8'
 
 handle('getAppearance', async () => savedAppearance());
 
-/** What each clearing forgets, said before it is done (BR-UI-03). */
-const CLEARING_TEXT: Record<Clearing, { message: string; detail: string; button: string }> = {
-  hashes: {
-    message: 'Forget the files FileTwin read?',
-    detail:
-      'FileTwin forgets the fingerprints and photo details it read. The next search reads every file again, which can take long on a large drive. The current results are cleared.\n\nYour files are not changed.',
-    button: 'Forget read files',
-  },
-  answers: {
-    message: 'Forget your answers?',
-    detail:
-      'Your answers about probable versions, "Same" and "Not the same", are forgotten. Those files are suggested again.\n\nYour files are not changed.',
-    button: 'Forget answers',
-  },
-  report: {
-    message: 'Remove the phone report?',
-    detail:
-      "FileTwin's copy of the phone report is removed, with its results. A report you saved elsewhere stays, and you can open it again.",
-    button: 'Remove report',
-  },
-  everything: {
-    message: 'Forget everything?',
-    detail:
-      'Folders, results, answers, the phone report and everything FileTwin read are forgotten, as on the first start. The appearance stays.\n\nYour files are not changed.',
-    button: 'Forget everything',
-  },
-};
+handle('getLanguage', async () => ({ choice: savedSettings().language, language }));
 
+handle('setLanguage', async (value) => {
+  const choice = languageSchema.parse(value);
+  saveSettings({ language: choice });
+  language = languageOf(choice);
+  await scanner.send({ type: 'setLanguage', language });
+  return language;
+});
+
+/** Each clearing says what it forgets before it is done (BR-UI-03). */
 handle('clearData', async (value) => {
   const what = z.enum(CLEARINGS).parse(value);
-  const text = CLEARING_TEXT[what];
+  const text = t().desktop.dialogs.clearing[what];
   const { response } = await dialog.showMessageBox(parent(), {
     type: 'warning',
     message: text.message,
     detail: text.detail,
-    buttons: [text.button, 'Cancel'],
+    buttons: [text.button, t().common.cancel],
     defaultId: 1,
     cancelId: 1,
     noLink: true,
@@ -156,9 +172,7 @@ handle('openChromiumLicences', async () => {
 
 handle('setAppearance', async (value) => {
   const appearance = appearanceSchema.parse(value);
-  const temporary = `${appearanceFile()}.tmp`;
-  writeFileSync(temporary, JSON.stringify({ appearance }));
-  renameSync(temporary, appearanceFile());
+  saveSettings({ appearance });
   applyAppearance(appearance);
 });
 
@@ -166,10 +180,10 @@ handle('request', (value) => scanner.send(requestSchema.parse(value)));
 
 handle('chooseReport', async () => {
   const { filePaths } = await dialog.showOpenDialog(parent(), {
-    title: 'Open a phone report',
+    title: t().desktop.dialogs.openReport,
     filters: [
-      { name: 'FileTwin reports', extensions: ['gz'] },
-      { name: 'All files', extensions: ['*'] },
+      { name: t().desktop.dialogs.reports, extensions: ['gz'] },
+      { name: t().desktop.dialogs.allFiles, extensions: ['*'] },
     ],
     properties: ['openFile'],
   });
@@ -187,8 +201,8 @@ handle('chooseFolder', async (value) => {
   const { filePaths } = await dialog.showOpenDialog(parent(), {
     title:
       place === 'search'
-        ? 'Choose a folder or drive to search'
-        : `Choose a folder or drive for side ${place.toUpperCase()}`,
+        ? t().desktop.dialogs.chooseSearch
+        : t().desktop.dialogs.chooseSide(t().common.sides[place]),
     properties: ['openDirectory'],
   });
   const [path] = filePaths;
@@ -205,7 +219,7 @@ handle('showCopy', async (index, copy) => {
     copy: position.nullable().parse(copy),
   } as const;
   const path = await scanner.send(command);
-  if (typeof path !== 'string') return "This file's drive is not connected.";
+  if (typeof path !== 'string') return t().desktop.errors.driveNotConnected;
   shell.showItemInFolder(path);
   return null;
 });
@@ -214,25 +228,24 @@ handle('exportResults', async (value) => {
   const kind = z.enum(['phone', 'csv']).parse(value);
   const { response } = await dialog.showMessageBox(parent(), {
     type: 'info',
-    message: 'The file will contain private details',
-    detail:
-      'It lists the names, folders, sizes and dates of your files, on the phone and on this computer. Only share it with people you trust.',
-    buttons: ['Continue', 'Cancel'],
+    message: t().desktop.dialogs.privateMessage,
+    detail: t().desktop.dialogs.privateDetail,
+    buttons: [t().desktop.dialogs.continue, t().common.cancel],
     defaultId: 0,
     cancelId: 1,
   });
   if (response !== 0) return null;
   const date = new Date().toLocaleDateString('sv-SE');
   const { filePath } = await dialog.showSaveDialog(parent(), {
-    title: 'Save the results',
+    title: t().desktop.dialogs.saveResults,
     defaultPath: join(
       app.getPath('downloads'),
-      kind === 'csv' ? `FileTwin results ${date}.csv` : `FileTwin-results-${date}.filetwin.gz`,
+      kind === 'csv' ? t().desktop.dialogs.tableName(date) : `FileTwin-results-${date}.filetwin.gz`,
     ),
     filters: [
       kind === 'csv'
-        ? { name: 'Table for spreadsheets', extensions: ['csv'] }
-        : { name: 'FileTwin results', extensions: ['gz'] },
+        ? { name: t().desktop.dialogs.table, extensions: ['csv'] }
+        : { name: t().desktop.dialogs.results, extensions: ['gz'] },
     ],
   });
   if (!filePath) return null;
@@ -306,6 +319,7 @@ if (!app.requestSingleInstanceLock()) {
       });
     }
     applyAppearance(savedAppearance());
+    language = languageOf(savedSettings().language);
     // With Auto, the window's own colour follows Windows too.
     nativeTheme.on('updated', () => window?.setBackgroundColor(pageColor()));
     createWindow();

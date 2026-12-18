@@ -502,7 +502,7 @@ describe('reports', () => {
   it('refuses a small file that unpacks to an enormous one', async () => {
     const { loadReport } = await import('../src/scanner/report');
     const path = data.write('bomb.gz', gz(`${'\n'.repeat(5_000_000)}`));
-    await expect(loadReport(path, 1_000_000)).rejects.toThrow();
+    await expect(loadReport(path, undefined, 1_000_000)).rejects.toThrow();
   });
 });
 

@@ -1,4 +1,5 @@
 import { type KeyboardEvent, useEffect, useRef } from 'react';
+import { rightToLeft } from './i18n';
 
 export interface MenuItem {
   label: string;
@@ -57,7 +58,8 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
       className="menu"
       onKeyDown={move}
       style={{
-        left: Math.max(4, Math.min(x, window.innerWidth - WIDTH - 8)),
+        // In Arabic the menu opens to the left of the pointer.
+        left: Math.max(4, Math.min(rightToLeft() ? x - WIDTH : x, window.innerWidth - WIDTH - 8)),
         top: Math.max(4, Math.min(y, window.innerHeight - items.length * ITEM_HEIGHT - 16)),
         width: WIDTH,
       }}

@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { z } from 'zod';
+import { UNNAMED } from '../shared/reasons';
 
 export interface Drive {
   /** The volume's serial number. It stays the same when Windows changes the letter. */
@@ -41,7 +42,7 @@ export const listWindowsDrives: ListDrives = async () => {
     .map((row) => ({
       id: row.VolumeSerialNumber as string,
       letter: row.DeviceID,
-      label: row.VolumeName || (row.DriveType === 2 ? 'Removable drive' : 'Local disk'),
+      label: row.VolumeName || (row.DriveType === 2 ? UNNAMED.removable : UNNAMED.local),
       fileSystem: row.FileSystem ?? '',
     }));
 };

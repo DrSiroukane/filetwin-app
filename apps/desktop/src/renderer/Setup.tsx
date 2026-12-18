@@ -1,68 +1,52 @@
 import { FILE_KINDS, type FileKind } from '@filetwin/core';
-import type { FolderState, Mode, PhoneReport, Place, State } from '../shared/api';
-import { formatAge, formatBytes, formatDate, formatFiles, isOld } from './text';
+import type { FolderState, PhoneReport, Place, State } from '../shared/api';
+import { driveName } from '../shared/reasons';
+import { text } from './i18n';
+import { Path } from './Path';
+import { formatAge, formatDate, isOld } from './text';
 
 type Run = (action: () => Promise<unknown>) => void;
 
-const KIND_LABELS: Record<FileKind, string> = {
-  images: 'Images',
-  videos: 'Videos',
-  audio: 'Audio',
-  documents: 'Documents',
-  archives: 'Archives',
-  other: 'Other files',
-};
-
-const MODE_LABELS: Record<Mode, string> = {
-  phone: 'Phone and computer',
-  folders: 'Two folders',
-};
-
 function Report({ report }: { report: PhoneReport }) {
+  const t = text().desktop.setup;
   return (
     <>
       <p className="name">{report.deviceName}</p>
+      <p className="muted">{t.reportSize(report.files, report.bytes)}</p>
       <p className="muted">
-        {formatFiles(report.files)}, {formatBytes(report.bytes)}
+        {t.scanned(formatDate(report.scannedAt), formatAge(report.scannedAt))}
       </p>
-      <p className="muted">
-        Scanned {formatDate(report.scannedAt)} ({formatAge(report.scannedAt)})
-      </p>
-      {isOld(report.scannedAt) && (
-        <p className="notice">This report is old. Files on the phone may have changed since.</p>
-      )}
-      {!report.complete && <p className="notice">The phone scan didn't finish.</p>}
-      {report.partialAccess && (
-        <p className="notice">
-          This report covers only the photos and videos shared with FileTwin.
-        </p>
-      )}
+      {isOld(report.scannedAt) && <p className="notice">{t.old}</p>}
+      {!report.complete && <p className="notice">{t.incomplete}</p>}
+      {report.partialAccess && <p className="notice">{t.partial}</p>}
     </>
   );
 }
 
 function Folder({ folder, busy, run }: { folder: FolderState; busy: boolean; run: Run }) {
+  const all = text();
+  const t = all.desktop.setup;
   const scanned = folder.scannedAt
-    ? `Searched ${formatAge(folder.scannedAt)}${folder.complete ? '' : ', not completely'}`
-    : 'Not searched yet';
-  const other = folder.place === 'a' ? 'B' : 'A';
+    ? t.searched(formatAge(folder.scannedAt), folder.complete)
+    : t.notSearched;
+  const other = all.common.sides[folder.place === 'a' ? 'b' : 'a'];
   return (
     <li className="folder">
       <div>
-        <p className="path">{folder.path}</p>
+        <p>
+          <Path>{folder.path}</Path>
+        </p>
         <p className="muted">
-          {folder.drive}. {scanned}
+          {driveName(folder.drive, all)}. {scanned}
         </p>
         {folder.leftOut.map((path) => (
           <p key={path} className="muted small">
-            {path} is on side {other}, so it is left out here.
+            {t.leftOut(path, other)}
           </p>
         ))}
         {!folder.connected && (
           <p className="notice">
-            {folder.scannedAt
-              ? `Not connected. Using the search from ${formatDate(folder.scannedAt)}.`
-              : 'Not connected. Connect it to search it.'}
+            {folder.scannedAt ? t.notConnectedUsing(formatDate(folder.scannedAt)) : t.notConnected}
           </p>
         )}
       </div>
@@ -70,10 +54,10 @@ function Folder({ folder, busy, run }: { folder: FolderState; busy: boolean; run
         type="button"
         className="plain"
         disabled={busy}
-        aria-label={`Remove ${folder.path}`}
+        aria-label={t.removeFolder(folder.path)}
         onClick={() => run(() => window.filetwin.removeFolder(folder.id))}
       >
-        Remove
+        {t.remove}
       </button>
     </li>
   );
@@ -110,13 +94,14 @@ function Folders({ title, empty, place, state, next, run }: FoldersProps) {
         disabled={busy}
         onClick={() => run(() => window.filetwin.chooseFolder(place))}
       >
-        Add folder or drive
+        {text().desktop.setup.addFolder}
       </button>
     </section>
   );
 }
 
 function Kinds({ state, run }: { state: State; run: Run }) {
+  const t = text().desktop;
   const chosen = new Set(state.kinds);
   const toggle = (kind: FileKind) => {
     const next = new Set(chosen);
@@ -126,7 +111,7 @@ function Kinds({ state, run }: { state: State; run: Run }) {
   };
   return (
     <section className="card">
-      <h2>3. Kinds of files to check</h2>
+      <h2>{t.setup.kindsTitle}</h2>
       <div className="kinds">
         {FILE_KINDS.map((kind) => (
           <label key={kind}>
@@ -136,20 +121,19 @@ function Kinds({ state, run }: { state: State; run: Run }) {
               disabled={state.progress !== null || (chosen.size === 1 && chosen.has(kind))}
               onChange={() => toggle(kind)}
             />
-            {KIND_LABELS[kind]}
+            {t.kinds[kind]}
           </label>
         ))}
       </div>
-      <p className="muted small">
-        Copies are found whatever their kind, even with another extension.
-      </p>
+      <p className="muted small">{t.setup.kindsNote}</p>
     </section>
   );
 }
 
 function ModeSwitch({ state, run }: { state: State; run: Run }) {
+  const t = text().desktop.modes;
   return (
-    <fieldset className="modes" aria-label="What to compare">
+    <fieldset className="modes" aria-label={t.label}>
       {(['phone', 'folders'] as const).map((mode) => (
         <button
           key={mode}
@@ -158,7 +142,7 @@ function ModeSwitch({ state, run }: { state: State; run: Run }) {
           disabled={state.progress !== null}
           onClick={() => run(() => window.filetwin.setMode(mode))}
         >
-          {MODE_LABELS[mode]}
+          {t[mode]}
         </button>
       ))}
     </fieldset>
@@ -181,6 +165,8 @@ export function Setup({ state, error, run, onSettings }: SetupProps) {
   const has = (place: Place) => mine.some((folder) => folder.place === place);
   const ready = mode === 'phone' ? report !== null && has('search') : has('a') && has('b');
   const searched = mine.some((folder) => folder.scannedAt !== null);
+  const all = text();
+  const t = all.desktop.setup;
   return (
     <aside className="setup">
       <h1>FileTwin</h1>
@@ -193,27 +179,20 @@ export function Setup({ state, error, run, onSettings }: SetupProps) {
       {mode === 'phone' ? (
         <>
           <section className="card">
-            <h2>1. Phone report</h2>
-            {report ? (
-              <Report report={report} />
-            ) : (
-              <p className="muted">
-                Save a report in FileTwin on your phone, copy it here, and open it. You can also
-                drop it on this window.
-              </p>
-            )}
+            <h2>{t.reportTitle}</h2>
+            {report ? <Report report={report} /> : <p className="muted">{t.reportEmpty}</p>}
             <button
               type="button"
               className={report ? 'secondary' : ''}
               disabled={busy}
               onClick={() => run(() => window.filetwin.chooseReport())}
             >
-              {report ? 'Open another report' : 'Open report'}
+              {report ? t.openAnother : t.openReport}
             </button>
           </section>
           <Folders
-            title="2. Where to search"
-            empty="Choose the folders or drives where you keep copies."
+            title={t.searchTitle}
+            empty={t.searchEmpty}
             place="search"
             state={state}
             next={report !== null}
@@ -223,16 +202,16 @@ export function Setup({ state, error, run, onSettings }: SetupProps) {
       ) : (
         <>
           <Folders
-            title="1. Side A"
-            empty="Choose a folder or drive, such as the one you copy files from."
+            title={t.sideTitle(1, all.common.sides.a)}
+            empty={t.sideAEmpty}
             place="a"
             state={state}
             next
             run={run}
           />
           <Folders
-            title="2. Side B"
-            empty="Choose where copies may be, such as a USB drive or a backup."
+            title={t.sideTitle(2, all.common.sides.b)}
+            empty={t.sideBEmpty}
             place="b"
             state={state}
             next={has('a')}
@@ -244,21 +223,21 @@ export function Setup({ state, error, run, onSettings }: SetupProps) {
       {ready && !busy && (
         <section className="actions">
           <button type="button" onClick={() => run(() => window.filetwin.start(false))}>
-            {state.summary ? 'Compare again' : 'Compare'}
+            {state.summary ? t.compareAgain : t.compare}
           </button>
           {searched && (
             <button
               type="button"
               className="plain"
-              title="Normally, files that look unchanged are not read again."
+              title={t.readAgainHint}
               onClick={() => run(() => window.filetwin.start(true))}
             >
-              Compare and read every file again
+              {t.readAgain}
             </button>
           )}
         </section>
       )}
-      <p className="muted small">FileTwin never changes or deletes your files.</p>
+      <p className="muted small">{t.promise}</p>
       <button type="button" className="plain settings-button" onClick={onSettings}>
         <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18">
           <path
@@ -266,7 +245,7 @@ export function Setup({ state, error, run, onSettings }: SetupProps) {
             d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.7 7.7 0 0 0-1.7-1L15 3h-4l-.3 2.9a7.7 7.7 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1L11 21h4l.3-2.9c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"
           />
         </svg>
-        Settings
+        {t.settings}
       </button>
     </aside>
   );

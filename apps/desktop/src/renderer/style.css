@@ -162,7 +162,7 @@ select {
   gap: 16px;
   padding: 20px;
   overflow-y: auto;
-  border-right: 1px solid var(--line);
+  border-inline-end: 1px solid var(--line);
 }
 .card {
   display: flex;
@@ -211,6 +211,10 @@ select {
   background: var(--card);
   font-weight: 600;
 }
+.modes.languages {
+  grid-template-columns: repeat(4, 1fr);
+  max-width: 480px;
+}
 .modes.appearance {
   grid-template-columns: repeat(3, 1fr);
   max-width: 360px;
@@ -255,7 +259,7 @@ button.danger {
 }
 .promises {
   list-style: disc;
-  padding-left: 20px;
+  padding-inline-start: 20px;
 }
 .licences summary {
   cursor: pointer;
@@ -273,7 +277,7 @@ button.danger {
 }
 .toast {
   position: fixed;
-  right: 24px;
+  inset-inline-end: 24px;
   bottom: 24px;
   z-index: 10;
   display: flex;
@@ -394,7 +398,9 @@ details ul {
   gap: 10px;
 }
 .toolbar input {
-  width: 240px;
+  /* Room for the French placeholder, which is longer. */
+  flex: 0 1 300px;
+  min-width: 180px;
 }
 .spacer {
   flex: 1;
@@ -418,7 +424,7 @@ details ul {
 .list li {
   position: absolute;
   top: 0;
-  left: 0;
+  inset-inline-start: 0;
   width: 100%;
   border-bottom: 1px solid var(--line);
 }
@@ -434,7 +440,7 @@ details ul {
   background: transparent;
   color: inherit;
   font-weight: 400;
-  text-align: left;
+  text-align: start;
 }
 .list .row:hover {
   background: var(--page);
@@ -457,7 +463,7 @@ details ul {
   font-size: 12px;
 }
 .list .size {
-  padding-left: 16px;
+  padding-inline-start: 16px;
 }
 .empty {
   margin: 40px auto;
@@ -469,7 +475,7 @@ details ul {
   flex-direction: column;
   gap: 10px;
   max-width: 60%;
-  padding-left: 12px;
+  padding-inline-start: 12px;
   overflow-y: auto;
 }
 .divider {
@@ -525,7 +531,7 @@ details ul {
   background: transparent;
   color: var(--text);
   font-weight: 400;
-  text-align: left;
+  text-align: start;
 }
 .menu button:hover,
 .menu button:focus-visible {
@@ -550,7 +556,7 @@ details ul {
   margin-bottom: 12px;
 }
 .details li .plain {
-  padding-left: 0;
+  padding-inline-start: 0;
 }
 .details .buttons {
   display: flex;
@@ -569,7 +575,7 @@ details ul {
 .facts td {
   padding: 3px 6px;
   border-bottom: 1px solid var(--line);
-  text-align: left;
+  text-align: start;
   font-weight: 400;
 }
 .facts thead th {

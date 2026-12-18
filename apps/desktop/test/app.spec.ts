@@ -15,9 +15,12 @@ let app: ElectronApplication;
 let page: Page;
 
 async function launch() {
-  // DARK=1 runs every test in dark mode, to look at the screenshots.
-  if (process.env.DARK && !existsSync(data.path('profile/appearance.json'))) {
-    data.write('profile/appearance.json', JSON.stringify({ appearance: 'dark' }));
+  // The tests read English, whatever Windows' language. DARK=1 runs them in dark mode, and
+  // LANGUAGE=fr or ar in another language, to look at the screenshots.
+  if (!existsSync(data.path('profile/settings.json'))) {
+    const appearance = process.env.DARK ? 'dark' : 'auto';
+    const language = process.env.LANGUAGE ?? 'en';
+    data.write('profile/settings.json', JSON.stringify({ appearance, language }));
   }
   app = await _electron.launch({
     args: [root, `--user-data-dir=${data.path('profile')}`],
@@ -84,7 +87,7 @@ test('the page is isolated from the computer', async () => {
       typeof require,
       Object.keys(window.filetwin).length,
     ]),
-  ).toEqual(['undefined', 'undefined', 24]);
+  ).toEqual(['undefined', 'undefined', 26]);
   // BR-PRIV-01
   const answer = await page.evaluate(() =>
     fetch('https://example.com').then(
@@ -321,7 +324,8 @@ test('compares two folders in both directions, with the chosen kinds', async () 
   await expect(page.getByRole('tab', { name: 'Identical' })).toContainText('1');
   await expect(page.getByRole('tab', { name: 'Probably the same' })).toContainText('1');
   await expect(page.getByRole('tab', { name: 'Not found' })).toContainText('1');
-  await expect(page.getByText(`Searched: ${disk.path('Side B')}`)).toBeVisible();
+  // Paths carry marks that keep them left to right (BR-UI-06).
+  await expect(page.getByText(/^Searched: /)).toContainText(disk.path('Side B'));
   await expect(page.getByRole('button', { name: 'Save for phone' })).toBeHidden();
   // Each file is shown from its side's folder, and long paths don't widen the side panel.
   await expect(page.getByRole('button', { name: /^Side A\\only here\.jpg/ })).toBeVisible();
@@ -381,7 +385,9 @@ test('remembers both modes after a restart', async () => {
 test('BR-SAFE-02: says plainly when every file has a copy, without suggesting to delete', async () => {
   disk.write('Side C/taxes copy.pdf', 'taxes');
   await page.getByRole('button', { name: 'Two folders' }).click();
-  await page.getByRole('button', { name: `Remove ${disk.path('Side A')}` }).click();
+  // Its label keeps the path left to right with invisible marks (BR-UI-06).
+  const escaped = disk.path('Side A').replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
+  await page.getByRole('button', { name: new RegExp(`^Remove \\W?${escaped}\\W?$`) }).click();
   await choose(disk.path('Side C'));
   await page
     .getByRole('region', { name: '1. Side A' })
@@ -430,6 +436,63 @@ test('Settings: saved data asks before clearing, and shows licences and details'
 
   await page.getByRole('button', { name: '← Back' }).click();
   await expect(page.getByRole('heading', { name: 'Settings' })).toBeHidden();
+});
+
+test('BR-UI-05, BR-UI-06: Arabic reads right to left, and paths left to right', async () => {
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page
+    .getByRole('group', { name: 'Language' })
+    .getByRole('button', { name: 'العربية' })
+    .click();
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  await expect(page.getByRole('heading', { name: 'الإعدادات' })).toBeVisible();
+  // The side panel moved to the right.
+  const width = await page.evaluate(() => window.innerWidth);
+  const panel = await page.locator('.setup').boundingBox();
+  expect(panel?.x).toBeGreaterThan(width / 2);
+  // A folder's path still reads left to right.
+  const path = page.locator('.setup bdi[dir="ltr"]').first();
+  expect(await path.evaluate((element) => getComputedStyle(element).direction)).toBe('ltr');
+  expect(await path.innerText()).toMatch(/^[A-Z]:\\/);
+
+  await page.getByRole('button', { name: /رجوع/ }).click();
+  // The test before cleared the results.
+  await page.getByRole('button', { name: 'قارن', exact: true }).click();
+  await expect(page.getByRole('tab', { name: /مطابق/ })).toBeVisible();
+  await picture('10-arabic');
+  // BR-SAFE-02 in Arabic.
+  expect(await page.locator('body').innerText()).not.toMatch(/آمن للحذف|يمكن حذف|يمكنك حذف/);
+
+  await page.getByRole('button', { name: 'الإعدادات' }).click();
+  await page
+    .getByRole('group', { name: 'اللغة' })
+    .getByRole('button', { name: 'Français' })
+    .click();
+  await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+  await expect(page.getByRole('heading', { name: 'Paramètres' })).toBeVisible();
+  await page.getByRole('button', { name: /Retour/ }).click();
+  await expect(page.getByRole('tab', { name: /Identique/ })).toBeVisible();
+  // French is longer: nothing may overflow.
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBe(0);
+  expect(
+    await page.locator('.setup').evaluate((setup) => setup.scrollWidth - setup.clientWidth),
+  ).toBe(0);
+  await picture('11-french');
+  // BR-SAFE-02 in French.
+  expect(await page.locator('body').innerText()).not.toMatch(
+    /supprimer sans risque|peu(t|vent) être supprimé|vous pouvez (les )?supprimer/i,
+  );
+
+  await page.getByRole('button', { name: 'Paramètres' }).click();
+  await page
+    .getByRole('group', { name: 'Langue' })
+    .getByRole('button', { name: 'English' })
+    .click();
+  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
+  await page.getByRole('button', { name: /Back/ }).click();
 });
 
 test('BR-UI-01: follows Windows, or the mode the user chooses, after a restart too', async () => {

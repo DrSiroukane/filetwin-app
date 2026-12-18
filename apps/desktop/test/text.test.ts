@@ -17,7 +17,7 @@ it.each([
 });
 
 it('shows sizes like the mobile app', () => {
-  expect([999, 66_728, 4_182_201].map(formatBytes)).toEqual(['999 B', '66.7 KB', '4.2 MB']);
+  expect([999, 66_728, 4_182_201].map(formatBytes)).toEqual(['999 B', '66.73 KB', '4.18 MB']);
 });
 
 it('separates columns the way Excel expects in each region', () => {

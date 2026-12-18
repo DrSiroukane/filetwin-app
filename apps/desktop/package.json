@@ -17,6 +17,7 @@
   },
   "devDependencies": {
     "@filetwin/core": "workspace:*",
+    "@filetwin/i18n": "workspace:*",
     "@playwright/test": "^1.66.0",
     "@tanstack/react-virtual": "^3.15.3",
     "@types/node": "^24.0.0",

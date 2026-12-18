@@ -197,6 +197,9 @@ importers:
       '@filetwin/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@filetwin/i18n':
+        specifier: workspace:*
+        version: link:../../packages/i18n
       '@playwright/test':
         specifier: ^1.66.0
         version: 1.66.0
@@ -245,6 +248,9 @@ importers:
       '@filetwin/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@filetwin/i18n':
+        specifier: workspace:*
+        version: link:../../packages/i18n
       expo:
         specifier: ~58.1.4
         version: 58.1.4(@babel/core@7.29.20(supports-color@8.1.1))(react-dom@19.3.0(react@19.3.0))(react-native@0.88.2(@babel/core@7.29.20(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1)(typescript@6.0.3)
@@ -285,6 +291,15 @@ importers:
       zod:
         specifier: ^4.6.7
         version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.8
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@22.20.8)(vite@8.4.4(@types/node@22.20.8)(jiti@2.7.0)(terser@5.51.4))
+
+  packages/i18n:
     devDependencies:
       '@types/node':
         specifier: ^22.0.0

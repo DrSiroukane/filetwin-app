@@ -1,6 +1,8 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
 import type { Direction, ResultGroup, Row } from '../shared/api';
+import { text } from './i18n';
+import { Path } from './Path';
 import { formatBytes } from './text';
 
 const PAGE = 200;
@@ -94,7 +96,8 @@ export function FileList({ query, selected, onSelect, onMenu }: FileListProps) {
   };
 
   if (total === 0) {
-    return <p className="empty muted">{search ? 'No file matches your search.' : 'No files.'}</p>;
+    const t = text().desktop.results;
+    return <p className="empty muted">{search ? t.noMatch : t.noFiles}</p>;
   }
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the keys reach it from the rows, which are buttons.
@@ -119,11 +122,11 @@ export function FileList({ query, selected, onSelect, onMenu }: FileListProps) {
                     onMenu(row, event.clientX, event.clientY);
                   }}
                 >
-                  <span className="path">{row.path}</span>
+                  <Path>{row.path}</Path>
                   <span className="size">{formatBytes(row.size)}</span>
                   <span className="note muted">
                     {row.note}
-                    {row.copies > 1 && ` and ${row.copies - 1} more`}
+                    {row.copies > 1 && text().desktop.results.more(row.copies - 1)}
                   </span>
                 </button>
               )}

@@ -129,14 +129,15 @@ export class Database {
   private readonly upsert: StatementSync;
   private readonly statements = new Map<string, StatementSync>();
 
-  constructor(path: string) {
+  /** `newerData` is the error shown if a newer FileTwin made this database. */
+  constructor(path: string, newerData = 'This data was saved by a newer version of FileTwin.') {
     this.db = new DatabaseSync(path);
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL');
     const { user_version: version } = this.db.prepare('PRAGMA user_version').get() as {
       user_version: number;
     };
     if (version > MIGRATIONS.length) {
-      throw new Error('This data was saved by a newer version of FileTwin. Please update the app.');
+      throw new Error(newerData);
     }
     for (let i = version; i < MIGRATIONS.length; i++) {
       this.transaction(() => {

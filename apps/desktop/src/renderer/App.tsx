@@ -1,5 +1,7 @@
+import type { Language } from '@filetwin/i18n';
 import { type DragEvent, useCallback, useEffect, useState } from 'react';
 import type { State } from '../shared/api';
+import { applyLanguage } from './i18n';
 import { Results } from './Results';
 import { Settings } from './Settings';
 import { Setup } from './Setup';
@@ -10,6 +12,14 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [settings, setSettings] = useState(false);
+  const [language, setLanguage] = useState<Language | null>(null);
+  const changeLanguage = useCallback((next: Language) => {
+    applyLanguage(next);
+    setLanguage(next);
+  }, []);
+  useEffect(() => {
+    window.filetwin.getLanguage().then(({ language }) => changeLanguage(language));
+  }, [changeLanguage]);
   // A search that starts shows its progress.
   const searching = state?.progress != null;
   useEffect(() => {
@@ -50,10 +60,12 @@ export function App() {
     if (file) run(() => window.filetwin.openDroppedReport(file));
   };
 
-  if (!state) return null;
+  if (!state || !language) return null;
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: dropping is an extra. The button does the same.
     <div
+      // Drawn again in another language.
+      key={language}
       className={dragging ? 'app dragging' : 'app'}
       onDragOver={(event) => {
         event.preventDefault();
@@ -73,7 +85,15 @@ export function App() {
         />
         {settings ? (
           <main className="results">
-            <Settings state={state} run={run} onBack={() => setSettings(false)} />
+            <Settings
+              state={state}
+              run={run}
+              onBack={() => setSettings(false)}
+              onLanguage={(next) => {
+                changeLanguage(next);
+                refresh();
+              }}
+            />
           </main>
         ) : (
           <Results state={state} run={run} />
