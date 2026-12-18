@@ -1,12 +1,14 @@
 import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { AccessCard } from './src/AccessCard';
+import { OverviewScreen } from './src/OverviewScreen';
 import { ReportCard } from './src/ReportCard';
 import { ResultsCard } from './src/ResultsCard';
 import { ResultsScreen } from './src/ResultsScreen';
 import { ScanCard } from './src/ScanCard';
-import { formatBytes, formatFiles, sum } from './src/text';
-import { Body, Card, colors, Row } from './src/ui';
+import { formatBytes, formatFiles } from './src/text';
+import { Body, Button, Card, colors, Row } from './src/ui';
+import { useOverview } from './src/useOverview';
 import { useResults } from './src/useResults';
 import { useScanner } from './src/useScanner';
 
@@ -14,6 +16,10 @@ export default function App() {
   const { status, refresh } = useScanner();
   const { results, busy, error, opened, choose } = useResults();
   const [showResults, setShowResults] = useState(false);
+  const [showOverview, setShowOverview] = useState(false);
+  const closeOverview = useCallback(() => setShowOverview(false), []);
+  // Read again when access changes, and when a scan starts or ends.
+  const overview = useOverview(`${status?.mediaAccess} ${status?.progress === null}`);
   const closeResults = useCallback(() => setShowResults(false), []);
   useEffect(() => {
     if (opened > 0) setShowResults(true);
@@ -27,9 +33,6 @@ export default function App() {
     if (urgent) scroller.current?.scrollTo({ y: 0 });
   }, [busy, urgent]);
 
-  const photos = sum(status?.totals ?? [], (total) => total.kind === 'photo');
-  const videos = sum(status?.totals ?? [], (total) => total.kind === 'video');
-
   const resultsCard = status && status.mediaAccess !== 'none' && (
     <ResultsCard
       results={results}
@@ -40,6 +43,14 @@ export default function App() {
     />
   );
 
+  if (showOverview && overview) {
+    return (
+      <View style={styles.page}>
+        <StatusBar barStyle="dark-content" />
+        <OverviewScreen overview={overview} records={results?.records} onClose={closeOverview} />
+      </View>
+    );
+  }
   if (showResults && results) {
     return (
       <View style={styles.page}>
@@ -59,17 +70,26 @@ export default function App() {
           <>
             <AccessCard status={status} onAnswer={refresh} />
             {urgent && resultsCard}
-            {photos.files + videos.files > 0 && (
+            {overview && overview.photos.files + overview.videos.files > 0 && (
               <Card title="Photos and videos">
                 <Row
-                  label={`Photos, ${formatFiles(photos.files)}`}
-                  value={formatBytes(photos.bytes)}
+                  label={`Photos, ${formatFiles(overview.photos.files)}`}
+                  value={formatBytes(overview.photos.bytes)}
                 />
                 <Row
-                  label={`Videos, ${formatFiles(videos.files)}`}
-                  value={formatBytes(videos.bytes)}
+                  label={`Videos, ${formatFiles(overview.videos.files)}`}
+                  value={formatBytes(overview.videos.bytes)}
+                />
+                <Row
+                  label="Free on the phone"
+                  value={`${formatBytes(overview.storage.free)} of ${formatBytes(overview.storage.total)}`}
                 />
                 <Body tone="muted">Apps, documents and system files aren't included.</Body>
+                <Button
+                  label="See what takes space"
+                  secondary
+                  onPress={() => setShowOverview(true)}
+                />
               </Card>
             )}
             {status.mediaAccess !== 'none' && <ScanCard status={status} />}

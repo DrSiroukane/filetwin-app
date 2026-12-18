@@ -61,6 +61,34 @@ class ScannerTest {
   }
 
   @Test
+  fun overviewAddsUp() {
+    fun media(path: String, size: Long, isVideo: Boolean, taken: String?, modified: String) = ListedMedia(
+      "external_primary", size, path, isVideo, size, java.time.Instant.parse(modified).epochSecond,
+      null, 0, 0, 0, taken?.let { java.time.Instant.parse(it).toEpochMilli() } ?: 0,
+    )
+    val overview = Overview(java.time.ZoneOffset.ofHours(1))
+    val files = listOf(
+      media("DCIM/Camera/a.jpg", 300, false, "2025-12-31T23:30:00Z", "2026-03-01T00:00:00Z"),
+      media("DCIM/Camera/b.mp4", 5000, true, null, "2024-06-01T00:00:00Z"),
+      media("Pictures/WhatsApp/c.jpg", 20, false, "2023-01-01T00:00:00Z", "2026-01-01T00:00:00Z"),
+      media("top.jpg", 1, false, null, "2024-01-01T00:00:00Z"),
+    ) + (1L..120L).map { media("Other/$it.jpg", it, false, null, "2020-01-01T00:00:00Z") }
+    files.forEach(overview::add)
+    val map = overview.toMap()
+
+    @Suppress("UNCHECKED_CAST")
+    fun list(key: String) = map[key] as List<Map<String, Any>>
+    assertEquals(mapOf("files" to 1, "bytes" to 5000.0), map["videos"])
+    assertEquals(123, (map["photos"] as Map<*, *>)["files"])
+    // Local time: 23:30 UTC on 31 December is already 2026 at UTC+1.
+    assertEquals(listOf(2026, 2024, 2023, 2020), list("years").map { it["year"] })
+    assertEquals(files.sumOf { it.size }.toDouble(), list("years").sumOf { it["bytes"] as Double }, 0.0)
+    assertEquals(listOf("Other", "DCIM/Camera", "Pictures/WhatsApp", ""), list("folders").map { it["name"] })
+    assertEquals(100, list("largest").size)
+    assertEquals(listOf(5000.0, 300.0, 120.0), list("largest").take(3).map { it["size"] })
+  }
+
+  @Test
   fun exifDates() {
     assertEquals("2026-05-02T10:11:12", exifDateToIso("2026:05:02 10:11:12"))
     assertNull(exifDateToIso("0000:00:00 00:00:00"))

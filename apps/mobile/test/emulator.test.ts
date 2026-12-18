@@ -6,7 +6,18 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { gzipSync } from 'node:zlib';
 import { compare, type PhoneScan, type ReportHeader, writeResult } from '@filetwin/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { APP, adb, adbBytes, requireEmulator, scrollToTop, shell, tap, waitFor } from './device';
+import {
+  APP,
+  adb,
+  adbBytes,
+  requireEmulator,
+  screen,
+  scrollToTop,
+  shell,
+  tap,
+  waitFor,
+  waitForAnywhere,
+} from './device';
 import { photo } from './photo';
 import { readReport } from './report';
 
@@ -121,17 +132,30 @@ it('asks once for photos, videos and locations', async () => {
   expect(access).toMatch(/ACCESS_MEDIA_LOCATION: granted=true/);
 });
 
+it('shows what takes space before any scan', async () => {
+  await waitFor('Photos, 7 files');
+  await waitFor('Videos, 2 files');
+  await tap('See what takes space');
+  // Largest first: the 1000 MB video, then the 300 MB one.
+  const names = screen().map((node) => node.text);
+  expect(names.indexOf('huge.mp4')).toBeLessThan(names.indexOf('large.mp4'));
+  await tap('Folders');
+  await waitFor(/^DCIM\/FileTwinTest: 8 files, 1\.4 GB$/);
+  await waitFor(/^DCIM\/FileTwinTest\/album: 1 file, /);
+  await tap('Years');
+  // The photos were taken in 2026, and the videos have no date but were made today.
+  await waitFor(/^2026: 9 files, 1\.4 GB$/);
+  await tap('Back');
+  await waitFor('Start scan');
+});
+
 it('BR-SCAN-01: a stopped scan gives an incomplete report', async () => {
   readSpeed(10);
   await tap('Start scan');
   // Android asks about notifications only the first time.
   await tap('Allow');
   await sleep(3000);
-  // adb can't read the screen while the progress changes, so this goes by keyboard: past the photo
-  // and video totals, to Stop.
-  shell(
-    'input keyevent KEYCODE_TAB KEYCODE_TAB KEYCODE_TAB; sleep 1; input keyevent KEYCODE_ENTER',
-  );
+  await tap('Stop');
   await waitFor("The last scan didn't finish.");
   const { header, files } = await exportReport();
   expect(header.complete).toBe(false);
@@ -280,6 +304,18 @@ describe('results from the computer', () => {
     expect(shell('dumpsys activity activities | grep topResumedActivity')).not.toContain(APP);
     open();
     await tap('Close');
+  });
+
+  it('says which of the largest files have a copy', async () => {
+    // The details window of the previous test fades out first.
+    await sleep(1000);
+    await tap('Back');
+    await waitForAnywhere('See what takes space');
+    await tap('See what takes space');
+    await waitFor('Identical copy on the computer');
+    await waitFor('Not found on the computer');
+    await tap('Back');
+    await tap('Show results');
   });
 
   it('leaves out a file that was removed, and marks one that was edited', async () => {
@@ -449,7 +485,7 @@ it('BR-SCAN-06: says so when only some photos are shared', async () => {
   permission('grant', ['READ_MEDIA_VISUAL_USER_SELECTED', 'ACCESS_MEDIA_LOCATION']);
   open();
   await scan();
-  await waitFor('This scan covers only the photos and videos you selected for FileTwin.');
+  await waitForAnywhere('This scan covers only the photos and videos you selected for FileTwin.');
   const { header } = await exportReport();
   expect(header.partialAccess).toBe(true);
 });

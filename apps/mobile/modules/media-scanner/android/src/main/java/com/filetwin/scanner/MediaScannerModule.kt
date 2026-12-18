@@ -2,6 +2,8 @@ package com.filetwin.scanner
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Environment
+import android.os.StatFs
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
@@ -52,6 +54,8 @@ class MediaScannerModule : Module() {
     OnNewIntent { intent -> appContext.currentActivity?.intent = intent }
     Function("takeSharedFile") { takeSharedFile() }
 
+    AsyncFunction("getOverview") Coroutine { -> withContext(Dispatchers.IO) { overview() } }
+
     AsyncFunction("getCurrentFiles") Coroutine { -> withContext(Dispatchers.IO) { currentFiles() } }
     AsyncFunction("getThumbnail") Coroutine { volume: String, id: Long, isVideo: Boolean ->
       withContext(Dispatchers.IO) { scanner.library.thumbnail(volume, id, isVideo) }
@@ -74,6 +78,15 @@ class MediaScannerModule : Module() {
     if (uri?.scheme != "content") return null
     activity.intent = Intent(Intent.ACTION_MAIN)
     return uri.toString()
+  }
+
+  private fun overview(): Map<String, Any>? {
+    if (scanner.mediaAccess == Access.NONE) return null
+    val overview = Overview()
+    scanner.library.list(overview::add)
+    val storage = StatFs(Environment.getExternalStorageDirectory().path)
+    val space = mapOf("total" to storage.totalBytes.toDouble(), "free" to storage.availableBytes.toDouble())
+    return overview.toMap() + ("storage" to space)
   }
 
   /** What is on the phone now, as lists of the same length, or null without access. */

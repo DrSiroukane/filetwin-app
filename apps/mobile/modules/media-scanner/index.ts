@@ -40,6 +40,36 @@ export interface CurrentFiles {
   videos: boolean[];
 }
 
+export interface Total {
+  files: number;
+  bytes: number;
+}
+
+/** A photo or video, as Android lists it. */
+export interface ListedFile {
+  volume: string;
+  path: string;
+  size: number;
+  /** Seconds since 1970. */
+  modified: number;
+  id: number;
+  isVideo: boolean;
+}
+
+export interface Overview {
+  photos: Total;
+  videos: Total;
+  /** Of the phone's main storage. */
+  storage: { total: number; free: number };
+  /** The 50 folders that take most space. "" is the top folder. */
+  folders: (Total & { name: string })[];
+  otherFolders: number;
+  /** Newest first. */
+  years: (Total & { year: number })[];
+  /** The 100 largest files, largest first. */
+  largest: ListedFile[];
+}
+
 declare class MediaScanner extends NativeModule<{
   change(event: Pick<Status, 'progress'>): void;
 }> {
@@ -63,6 +93,8 @@ declare class MediaScanner extends NativeModule<{
   /** The address of a file that another app opened or shared with this one, only once. */
   takeSharedFile(): string | null;
 
+  /** Reads only Android's list, so it is quick. Null without access to photos and videos. */
+  getOverview(): Promise<Overview | null>;
   /** Null without access to photos and videos. */
   getCurrentFiles(): Promise<CurrentFiles | null>;
   /** A small JPEG as a data address, or null if there is none. */

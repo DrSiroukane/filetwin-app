@@ -38,6 +38,8 @@ internal class ListedMedia(
   val width: Long,
   val height: Long,
   val durationMs: Long,
+  /** When the photo or video was taken, in ms, or 0 if Android doesn't know. */
+  val takenMs: Long,
 )
 
 internal class ReadMedia(val content: HashedContent, val capturedAt: String?)
@@ -69,7 +71,7 @@ internal class MediaLibrary(private val context: Context) {
     val columns = arrayOf(
       FileColumns._ID, FileColumns.VOLUME_NAME, FileColumns.RELATIVE_PATH, FileColumns.DISPLAY_NAME,
       FileColumns.MEDIA_TYPE, FileColumns.SIZE, FileColumns.DATE_MODIFIED, FileColumns.MIME_TYPE,
-      FileColumns.WIDTH, FileColumns.HEIGHT, FileColumns.DURATION,
+      FileColumns.WIDTH, FileColumns.HEIGHT, FileColumns.DURATION, MediaStore.MediaColumns.DATE_TAKEN,
     )
     val photosAndVideos =
       "${FileColumns.MEDIA_TYPE} IN (${FileColumns.MEDIA_TYPE_IMAGE}, ${FileColumns.MEDIA_TYPE_VIDEO})"
@@ -91,6 +93,7 @@ internal class MediaLibrary(private val context: Context) {
             width = it.getLong(8),
             height = it.getLong(9),
             durationMs = it.getLong(10),
+            takenMs = it.getLong(11),
           ),
         )
       }

@@ -3,7 +3,6 @@ import {
   AppState,
   BackHandler,
   FlatList,
-  Image,
   Modal,
   Pressable,
   ScrollView,
@@ -12,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import MediaScanner, { type CurrentFiles } from '../modules/media-scanner';
+import { FileRow, folderOf, nameOf, ROW_HEIGHT } from './files';
 import {
   explainReason,
   GROUPS,
@@ -40,56 +40,7 @@ const EXPLANATIONS: Record<Group, string> = {
   changed: 'Changed after the scan, so the results no longer apply. Scan and compare again.',
 };
 
-const ROW_HEIGHT = 76;
-
-const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1);
-const folderOf = (path: string) => path.slice(0, Math.max(path.lastIndexOf('/'), 0)) || '/';
 const dateOf = (time: string) => formatDate(Date.parse(time));
-
-function Thumbnail({ item }: { item: Item }) {
-  const [source, setSource] = useState<string | null>(null);
-  const { volume } = item.record;
-  const { id, isVideo } = item;
-  useEffect(() => {
-    let visible = true;
-    setSource(null);
-    MediaScanner.getThumbnail(volume, id, isVideo).then(
-      (uri) => visible && setSource(uri),
-      () => {}, // The grey square stays.
-    );
-    return () => {
-      visible = false;
-    };
-  }, [volume, id, isVideo]);
-  return (
-    <View style={styles.thumbnail}>
-      {source && <Image source={{ uri: source }} style={StyleSheet.absoluteFill} />}
-      {isVideo && <Text style={styles.video}>Video</Text>}
-    </View>
-  );
-}
-
-function FileRow({ item, onPress }: { item: Item; onPress: (item: Item) => void }) {
-  const { path, size } = item.record;
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={() => onPress(item)}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-    >
-      <Thumbnail item={item} />
-      <View style={styles.rowText}>
-        <Text numberOfLines={1} style={styles.fileName}>
-          {nameOf(path)}
-        </Text>
-        <Text numberOfLines={1} style={styles.folder}>
-          {folderOf(path)}
-        </Text>
-      </View>
-      <Text style={styles.size}>{formatBytes(size)}</Text>
-    </Pressable>
-  );
-}
 
 function Details({ item, onClose }: { item: Item; onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
@@ -263,7 +214,16 @@ export function ResultsScreen({ results, onClose }: { results: Results; onClose:
               offset: ROW_HEIGHT * index,
               index,
             })}
-            renderItem={({ item }) => <FileRow item={item} onPress={setOpen} />}
+            renderItem={({ item }) => (
+              <FileRow
+                volume={item.record.volume}
+                path={item.record.path}
+                size={item.record.size}
+                id={item.id}
+                isVideo={item.isVideo}
+                onPress={() => setOpen(item)}
+              />
+            )}
             ListEmptyComponent={<Text style={styles.empty}>No files</Text>}
             initialNumToRender={10}
             windowSize={5}
@@ -297,34 +257,6 @@ const styles = StyleSheet.create({
   list: { flex: 1, backgroundColor: colors.card },
   listContent: { paddingBottom: 72 },
   empty: { padding: 32, textAlign: 'center', fontSize: 15, color: colors.muted },
-  row: {
-    height: ROW_HEIGHT,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 16,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.track,
-  },
-  pressed: { backgroundColor: colors.accentPage },
-  thumbnail: {
-    width: 56,
-    height: 56,
-    borderRadius: 8,
-    overflow: 'hidden',
-    justifyContent: 'flex-end',
-    backgroundColor: colors.track,
-  },
-  video: {
-    textAlign: 'center',
-    fontSize: 11,
-    color: '#FFFFFF',
-    backgroundColor: 'rgba(0, 0, 0, 0.6)',
-  },
-  rowText: { flex: 1, gap: 2 },
-  fileName: { fontSize: 15, color: colors.text },
-  folder: { fontSize: 13, color: colors.muted },
-  size: { fontSize: 14, color: colors.text },
   backdrop: {
     flex: 1,
     justifyContent: 'center',

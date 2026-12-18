@@ -97,3 +97,15 @@ export async function tap(wanted: Wanted) {
   }
   await waitFor(wanted, 0);
 }
+
+/** Waits for something anywhere on the screen, scrolling down and then from the top. */
+export async function waitForAnywhere(wanted: Wanted) {
+  for (let i = 0; i < 12; i++) {
+    const found = find(wanted);
+    if (found) return found;
+    if (i === 5) scrollToTop();
+    else swipe(1600, 900);
+    await sleep(500);
+  }
+  return waitFor(wanted, 2);
+}
