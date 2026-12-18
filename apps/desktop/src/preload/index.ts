@@ -14,6 +14,11 @@ const api: Api = {
   openDroppedReport: (file) => ipcRenderer.invoke('openReport', webUtils.getPathForFile(file)),
   chooseFolder: (place) => ipcRenderer.invoke('chooseFolder', place),
   setMode: (mode) => request({ type: 'setMode', mode }),
+  getStorage: () => request({ type: 'getStorage' }),
+  clearData: (what) => ipcRenderer.invoke('clearData', what),
+  getAppInfo: () => ipcRenderer.invoke('getAppInfo'),
+  copyTechnicalDetails: () => ipcRenderer.invoke('copyTechnicalDetails'),
+  openChromiumLicences: () => ipcRenderer.invoke('openChromiumLicences'),
   getAppearance: () => ipcRenderer.invoke('getAppearance'),
   setAppearance: (appearance) => ipcRenderer.invoke('setAppearance', appearance),
   setKinds: (kinds) => request({ type: 'setKinds', kinds }),
@@ -25,6 +30,7 @@ const api: Api = {
   decide: (index, suggestion, decision) => request({ type: 'decide', index, suggestion, decision }),
   showCopy: (index, copy) => ipcRenderer.invoke('showCopy', index, copy),
   exportResults: (kind) => ipcRenderer.invoke('exportResults', kind),
+  showSaved: () => ipcRenderer.invoke('showSaved'),
 };
 
 contextBridge.exposeInMainWorld('filetwin', api);

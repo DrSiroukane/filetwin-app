@@ -910,3 +910,100 @@ describe('comparing two places', () => {
     await expect(service.handle({ type: 'start', fromScratch: false })).rejects.toThrow(/side B/);
   });
 });
+
+describe('BR-UI-03: clearing saved data', () => {
+  async function searched() {
+    disk.write('Holiday/beach.jpg', 'beach');
+    disk.write('other.jpg', 'a longer file');
+    await importReport([phoneFile('DCIM/1.jpg', 'beach'), phoneFile('DCIM/2.jpg', 'sea')]);
+    await service.addFolder(disk.root);
+    await compareAll();
+    const before = statSync(disk.path('Holiday/beach.jpg'));
+    return () => {
+      // BR-SAFE-01: the user's files are untouched.
+      const after = statSync(disk.path('Holiday/beach.jpg'));
+      expect([after.mtimeMs, after.size]).toEqual([before.mtimeMs, before.size]);
+      expect(readFileSync(disk.path('other.jpg'), 'utf8')).toBe('a longer file');
+    };
+  }
+
+  it('reports what is saved', async () => {
+    await searched();
+    expect(await service.storage()).toMatchObject({
+      folders: 1,
+      files: 2,
+      hashed: 1,
+      answers: 0,
+      report: true,
+      bytes: expect.any(Number),
+    });
+  });
+
+  it('forgets read files, so the next search reads them again', async () => {
+    const unchanged = await searched();
+    await service.clear('hashes');
+    expect((await service.getState()).summary).toBeNull();
+    expect((await service.storage()).hashed).toBe(0);
+    await compareAll();
+    expect(await paths('identical')).toEqual(['DCIM/1.jpg']);
+    unchanged();
+  });
+
+  it('removes the phone report, and its results', async () => {
+    const unchanged = await searched();
+    await service.clear('report');
+    const state = await service.getState();
+    expect([state.report, state.summary]).toEqual([null, null]);
+    expect(existsSync(data.path('report.filetwin.gz'))).toBe(false);
+    expect((await service.storage()).hashed).toBe(1);
+    unchanged();
+  });
+
+  it('forgets everything, as on the first start', async () => {
+    const unchanged = await searched();
+    await service.handle({ type: 'setMode', mode: 'folders' });
+    await service.clear('everything');
+    expect(await service.storage()).toMatchObject({ folders: 0, files: 0, report: false });
+    const state = await service.getState();
+    expect(state).toMatchObject({ mode: 'phone', kinds: ['images', 'videos'], folders: [] });
+    service = (await service.close(), newService());
+    await service.open();
+    expect((await service.getState()).mode).toBe('phone');
+    unchanged();
+  });
+
+  it('forgets answers about probable versions', async () => {
+    disk.write('A/20260502_101112.jpg', jpeg(tiff('2026:05:02 10:11:12', '345'), 4000, 3000));
+    disk.write('B/IMG-WA0001.jpg', jpeg(tiff('2026:05:02 10:11:12', '345'), 1600, 1200));
+    await service.handle({ type: 'setMode', mode: 'folders' });
+    await service.addFolder(disk.path('A'), 'a');
+    await service.addFolder(disk.path('B'), 'b');
+    await compareAll();
+    const options = { direction: 'a', group: 'probable', search: '', sort: 'path' } as const;
+    const { rows: found } = (await service.handle({
+      type: 'getRows',
+      ...options,
+      offset: 0,
+      limit: 10,
+    })) as { rows: { index: number }[] };
+    await service.handle({
+      type: 'decide',
+      index: found[0]?.index ?? -1,
+      suggestion: 0,
+      decision: 'different',
+    });
+    expect((await service.storage()).answers).toBe(1);
+    await service.clear('answers');
+    expect((await service.storage()).answers).toBe(0);
+    expect((await service.getState()).summary?.directions[0]?.totals.probable.files).toBe(1);
+  });
+
+  it('BR-PRIV-05: technical details have counts and no names', async () => {
+    await searched();
+    const details = await service.technicalDetails();
+    expect(details).toContain('Files known: 2, read: 1');
+    for (const name of ['beach', 'Holiday', 'other', 'DCIM', 'Test phone', disk.root.slice(3)]) {
+      expect(details).not.toContain(name);
+    }
+  });
+});

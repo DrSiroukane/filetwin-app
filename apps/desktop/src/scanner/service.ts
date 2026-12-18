@@ -1,4 +1,4 @@
-import { copyFile, mkdir, realpath, rename, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import {
@@ -18,6 +18,7 @@ import {
   writeResult,
 } from '@filetwin/core';
 import type {
+  Clearing,
   Details,
   Direction,
   Mode,
@@ -28,6 +29,7 @@ import type {
   Row,
   Rows,
   State,
+  Storage,
 } from '../shared/api';
 import { explain } from '../shared/reasons';
 import { separatorFor, toCsv } from './csv';
@@ -185,6 +187,8 @@ export class Service {
         return this.setMode(request.mode);
       case 'setKinds':
         return this.setKinds(request.kinds);
+      case 'getStorage':
+        return this.storage();
       case 'getRows':
         return this.getRows(request);
       case 'getDetails':
@@ -314,6 +318,63 @@ export class Service {
     );
     if (this.mode === 'folders') this.forgetComparison();
     else this.changed();
+  }
+
+  async storage(): Promise<Storage> {
+    const database = join(this.options.dataFolder, 'filetwin.db');
+    let bytes = 0;
+    for (const file of [database, `${database}-wal`]) {
+      bytes += await stat(file).then(
+        ({ size }) => size,
+        () => 0,
+      );
+    }
+    const { files, hashed, answers, folders } = this.database.counts();
+    return { bytes, folders, files, hashed, answers, report: this.report !== null };
+  }
+
+  /**
+   * Forgets some of FileTwin's own data. The main process asks the user first (BR-UI-03). No file
+   * of the user's is touched (BR-SAFE-01).
+   */
+  async clear(what: Clearing) {
+    this.requireIdle();
+    if (what === 'hashes') {
+      this.database.forgetHashes();
+      this.forgetComparison();
+    } else if (what === 'answers') {
+      this.database.forgetAnswers();
+      if (this.parts) this.compareNow();
+    } else {
+      await rm(this.savedReport, { force: true });
+      this.report = null;
+      if (what === 'everything') {
+        this.database.forgetEverything();
+        this.mode = 'phone';
+        this.kinds = new Set(FIRST_KINDS);
+        this.problems = { count: 0, examples: [] };
+        this.error = null;
+        this.forgetComparison();
+      } else if (this.mode === 'phone') this.forgetComparison();
+    }
+    this.database.shrink();
+    this.changed();
+  }
+
+  /** For reporting a problem: settings and counts, never a name or a path (BR-PRIV-05). */
+  async technicalDetails() {
+    const { files, hashed, answers, folders } = this.database.counts();
+    const sides = this.database.folders();
+    const connected = await this.drives();
+    return [
+      `Mode: ${this.mode}`,
+      `Kinds: ${[...this.kinds].join(', ')}`,
+      `Folders: ${folders} (${sides.filter((folder) => connected.has(folder.driveId)).length} connected)`,
+      `Files known: ${files}, read: ${hashed}`,
+      `Answers: ${answers}`,
+      `Phone report: ${this.report ? `${this.report.files.length} files, format ${this.report.header.format}` : 'none'}`,
+      `Results: ${this.parts ? this.parts.map((part) => `${part.direction} ${part.matches.length}`).join(', ') : 'none'}`,
+    ].join('\n');
   }
 
   /** Results for other folders than the ones on the screen would be misleading. */

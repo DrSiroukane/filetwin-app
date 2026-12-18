@@ -1,10 +1,13 @@
 // Between the main process and the scanner process. The window never sends these directly.
-import type { Place, Request, State } from './api';
+import type { Clearing, Place, Request, State } from './api';
 
 export type Command =
   | Request
   | { type: 'importReport'; path: string }
   | { type: 'addFolder'; path: string; place: Place }
+  /** Only from the main process, after the user confirmed (BR-UI-03). */
+  | { type: 'clear'; what: Clearing }
+  | { type: 'technicalDetails' }
   | { type: 'locate'; index: number; copy: number | null }
   | { type: 'exportResults'; kind: 'phone' | 'csv'; path: string; locale: string };
 

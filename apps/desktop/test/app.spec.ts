@@ -84,7 +84,7 @@ test('the page is isolated from the computer', async () => {
       typeof require,
       Object.keys(window.filetwin).length,
     ]),
-  ).toEqual(['undefined', 'undefined', 17]);
+  ).toEqual(['undefined', 'undefined', 23]);
   // BR-PRIV-01
   const answer = await page.evaluate(() =>
     fetch('https://example.com').then(
@@ -329,10 +329,48 @@ test('BR-SAFE-02: says plainly when every file has a copy, without suggesting to
     .getByRole('button', { name: 'Add folder or drive' })
     .click();
   await page.getByRole('button', { name: 'Compare', exact: true }).click();
-  await expect(page.getByRole('status')).toHaveText(
-    'Every checked file from side A has an identical copy on side B.',
-  );
+  await expect(
+    page.getByText('Every checked file from side A has an identical copy on side B.'),
+  ).toBeVisible();
   expect(await page.locator('body').innerText()).not.toMatch(/safe to|can (now )?(be )?delete/i);
+});
+
+test('Settings: saved data asks before clearing, and shows licences and details', async () => {
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const saved = page.getByRole('region', { name: 'Saved data' });
+  await expect(saved).toContainText('Files known');
+  const read = async () =>
+    Number((await saved.innerText()).match(/of which ([\d,]+) read/)?.[1]?.replace(/,/g, ''));
+  expect(await read()).toBeGreaterThan(0);
+
+  // BR-UI-03: cancelling changes nothing.
+  await app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false });
+  });
+  await saved.getByRole('button', { name: 'Forget read files' }).click();
+  await page.waitForTimeout(300);
+  expect(await read()).toBeGreaterThan(0);
+
+  await choose(data.path('unused'));
+  await saved.getByRole('button', { name: 'Forget read files' }).click();
+  await expect(page.getByRole('status')).toHaveText(/FileTwin forgot the files it read/);
+  await expect.poll(read).toBe(0);
+  await picture('8-settings');
+
+  const licences = page.getByRole('region', { name: 'Licences' });
+  await licences.getByText(/^react \d/).click();
+  await expect(licences.locator('details[open] pre')).toContainText('Meta Platforms');
+
+  await page.getByRole('button', { name: 'Copy technical details' }).click();
+  await expect(page.getByRole('status')).toHaveText(/Technical details copied/);
+  const copied = await app.evaluate(({ clipboard }) => clipboard.readText());
+  expect(copied).toMatch(/^FileTwin \d+\.\d+\.\d+/);
+  // BR-PRIV-05
+  expect(copied).not.toContain(disk.root.slice(3));
+  expect(copied).not.toContain('Side');
+
+  await page.getByRole('button', { name: '← Back' }).click();
+  await expect(page.getByRole('heading', { name: 'Settings' })).toBeHidden();
 });
 
 test('BR-UI-01: follows Windows, or the mode the user chooses, after a restart too', async () => {
@@ -343,6 +381,7 @@ test('BR-UI-01: follows Windows, or the mode the user chooses, after a restart t
   const choice = (name: string) =>
     page.getByRole('group', { name: 'Appearance' }).getByRole('button', { name });
 
+  await page.getByRole('button', { name: 'Settings' }).click();
   await choice('Dark').click();
   await expect.poll(dark).toBe(true);
   expect(await background()).toBe('rgb(15, 20, 25)');
@@ -350,6 +389,7 @@ test('BR-UI-01: follows Windows, or the mode the user chooses, after a restart t
 
   await app.close();
   await launch();
+  await page.getByRole('button', { name: 'Settings' }).click();
   await expect(choice('Dark')).toHaveAttribute('aria-pressed', 'true');
   expect(await dark()).toBe(true);
   expect(

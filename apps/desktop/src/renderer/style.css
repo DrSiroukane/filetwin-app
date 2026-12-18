@@ -213,7 +213,83 @@ select {
 }
 .modes.appearance {
   grid-template-columns: repeat(3, 1fr);
+  max-width: 360px;
+}
+.settings-button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
   margin-top: auto;
+}
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 760px;
+}
+.settings .heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.settings .title {
+  font-size: 20px;
+}
+.settings .buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+button.danger {
+  border-color: var(--error);
+  color: var(--error);
+}
+.facts-list {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 16px;
+}
+.facts-list dt {
+  color: var(--muted);
+}
+.promises {
+  list-style: disc;
+  padding-left: 20px;
+}
+.licences summary {
+  cursor: pointer;
+  padding: 4px 0;
+}
+.licences pre {
+  max-height: 240px;
+  margin: 4px 0 8px;
+  padding: 10px;
+  overflow: auto;
+  border-radius: 8px;
+  background: var(--page);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+.toast {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: min(560px, calc(100vw - 48px));
+  padding: 10px 12px 10px 16px;
+  border-radius: 10px;
+  background: var(--text);
+  color: var(--page);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 25%);
+  overflow-wrap: anywhere;
+}
+.toast button.plain {
+  color: var(--page);
+  text-decoration: underline;
 }
 .kinds {
   display: grid;

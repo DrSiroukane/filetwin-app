@@ -1,12 +1,20 @@
 import { type DragEvent, useCallback, useEffect, useState } from 'react';
 import type { State } from '../shared/api';
 import { Results } from './Results';
+import { Settings } from './Settings';
 import { Setup } from './Setup';
+import { ToastProvider } from './Toast';
 
 export function App() {
   const [state, setState] = useState<State | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [settings, setSettings] = useState(false);
+  // A search that starts shows its progress.
+  const searching = state?.progress != null;
+  useEffect(() => {
+    if (searching) setSettings(false);
+  }, [searching]);
 
   const refresh = useCallback(async () => setState(await window.filetwin.getState()), []);
 
@@ -56,8 +64,21 @@ export function App() {
       }}
       onDrop={drop}
     >
-      <Setup state={state} error={error ?? state.error} run={run} />
-      <Results state={state} run={run} />
+      <ToastProvider>
+        <Setup
+          state={state}
+          error={error ?? state.error}
+          run={run}
+          onSettings={() => setSettings(true)}
+        />
+        {settings ? (
+          <main className="results">
+            <Settings state={state} run={run} onBack={() => setSettings(false)} />
+          </main>
+        ) : (
+          <Results state={state} run={run} />
+        )}
+      </ToastProvider>
     </div>
   );
 }

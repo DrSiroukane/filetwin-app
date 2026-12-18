@@ -28,6 +28,7 @@ export const requestSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('start'), fromScratch: z.boolean() }),
   z.object({ type: z.literal('stop') }),
   z.object({ type: z.literal('setMode'), mode: z.enum(MODES) }),
+  z.object({ type: z.literal('getStorage') }),
   z.object({
     type: z.literal('setKinds'),
     kinds: z.array(z.enum(FILE_KINDS)).min(1).max(FILE_KINDS.length),
@@ -51,6 +52,30 @@ export const requestSchema = z.discriminatedUnion('type', [
   }),
 ]);
 export type Request = z.infer<typeof requestSchema>;
+
+/** What FileTwin keeps between searches. */
+export interface Storage {
+  /** The database's size on the disk. */
+  bytes: number;
+  folders: number;
+  /** Files listed, and those of them read. */
+  files: number;
+  hashed: number;
+  answers: number;
+  report: boolean;
+}
+
+/** What Settings can forget. Each is confirmed first in a Windows dialog (BR-UI-03). */
+export const CLEARINGS = ['hashes', 'answers', 'report', 'everything'] as const;
+export type Clearing = (typeof CLEARINGS)[number];
+
+/** Versions shown in Settings. */
+export interface AppInfo {
+  version: string;
+  electron: string;
+  chrome: string;
+  system: string;
+}
 
 export interface PhoneReport {
   deviceName: string;
@@ -178,6 +203,14 @@ export interface Api {
   /** Opens a folder dialog and adds the folder to a place. Returns an error message, or null. */
   chooseFolder(place: Place): Promise<string | null>;
   setMode(mode: Mode): Promise<void>;
+  getStorage(): Promise<Storage>;
+  /** Asks first. Returns true if it was done. */
+  clearData(what: Clearing): Promise<boolean>;
+  getAppInfo(): Promise<AppInfo>;
+  /** Copies versions and counts, without any name or path (BR-PRIV-05). */
+  copyTechnicalDetails(): Promise<void>;
+  /** Opens the licences of Chromium, which Electron includes, in the browser. */
+  openChromiumLicences(): Promise<string | null>;
   getAppearance(): Promise<Appearance>;
   setAppearance(appearance: Appearance): Promise<void>;
   setKinds(kinds: FileKind[]): Promise<void>;
@@ -195,4 +228,6 @@ export interface Api {
   showCopy(index: number, copy: number | null): Promise<string | null>;
   /** Returns where the file was saved, or null if the user cancelled. */
   exportResults(kind: 'phone' | 'csv'): Promise<string | null>;
+  /** Shows the last saved file in Windows Explorer. */
+  showSaved(): Promise<void>;
 }

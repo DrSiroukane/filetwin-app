@@ -1,8 +1,26 @@
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session, shell } from 'electron';
+import { dirname, join } from 'node:path';
+import {
+  app,
+  BrowserWindow,
+  clipboard,
+  dialog,
+  ipcMain,
+  Menu,
+  nativeTheme,
+  session,
+  shell,
+} from 'electron';
 import { z } from 'zod';
-import { APPEARANCES, type Appearance, PLACES, requestSchema } from '../shared/api';
+import {
+  APPEARANCES,
+  type Appearance,
+  type AppInfo,
+  CLEARINGS,
+  type Clearing,
+  PLACES,
+  requestSchema,
+} from '../shared/api';
 import { ScannerProcess } from './scanner';
 
 const developmentUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL;
@@ -59,6 +77,82 @@ function applyAppearance(appearance: Appearance) {
 const pageColor = () => (nativeTheme.shouldUseDarkColors ? '#0F1419' : '#F4F6F8');
 
 handle('getAppearance', async () => savedAppearance());
+
+/** What each clearing forgets, said before it is done (BR-UI-03). */
+const CLEARING_TEXT: Record<Clearing, { message: string; detail: string; button: string }> = {
+  hashes: {
+    message: 'Forget the files FileTwin read?',
+    detail:
+      'FileTwin forgets the fingerprints and photo details it read. The next search reads every file again, which can take long on a large drive. The current results are cleared.\n\nYour files are not changed.',
+    button: 'Forget read files',
+  },
+  answers: {
+    message: 'Forget your answers?',
+    detail:
+      'Your answers about probable versions, "Same" and "Not the same", are forgotten. Those files are suggested again.\n\nYour files are not changed.',
+    button: 'Forget answers',
+  },
+  report: {
+    message: 'Remove the phone report?',
+    detail:
+      "FileTwin's copy of the phone report is removed, with its results. A report you saved elsewhere stays, and you can open it again.",
+    button: 'Remove report',
+  },
+  everything: {
+    message: 'Forget everything?',
+    detail:
+      'Folders, results, answers, the phone report and everything FileTwin read are forgotten, as on the first start. The appearance stays.\n\nYour files are not changed.',
+    button: 'Forget everything',
+  },
+};
+
+handle('clearData', async (value) => {
+  const what = z.enum(CLEARINGS).parse(value);
+  const text = CLEARING_TEXT[what];
+  const { response } = await dialog.showMessageBox(parent(), {
+    type: 'warning',
+    message: text.message,
+    detail: text.detail,
+    buttons: [text.button, 'Cancel'],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true,
+  });
+  if (response !== 0) return false;
+  await scanner.send({ type: 'clear', what });
+  return true;
+});
+
+const appInfo = (): AppInfo => ({
+  version: app.getVersion(),
+  electron: process.versions.electron,
+  chrome: process.versions.chrome,
+  system: `Windows ${process.getSystemVersion()}, ${process.arch}`,
+});
+
+handle('getAppInfo', async () => appInfo());
+
+// BR-PRIV-05: versions, settings and counts, never a name or a path.
+handle('copyTechnicalDetails', async () => {
+  const info = appInfo();
+  const counts = await scanner.send({ type: 'technicalDetails' });
+  clipboard.writeText(
+    [
+      `FileTwin ${info.version}`,
+      `Electron ${info.electron}, Chrome ${info.chrome}`,
+      info.system,
+      `Language: ${app.getSystemLocale()}`,
+      `Appearance: ${savedAppearance()}`,
+      String(counts),
+    ].join('\n'),
+  );
+});
+
+// Electron puts Chromium's licences next to the program, in development as when installed.
+handle('openChromiumLicences', async () => {
+  const error = await shell.openPath(join(dirname(process.execPath), 'LICENSES.chromium.html'));
+  return error || null;
+});
 
 handle('setAppearance', async (value) => {
   const appearance = appearanceSchema.parse(value);
@@ -148,7 +242,14 @@ handle('exportResults', async (value) => {
     path: filePath,
     locale: app.getSystemLocale(),
   });
+  lastSaved = filePath;
   return filePath;
+});
+
+/** The window can only ask to show the file it just saved, not any path. */
+let lastSaved: string | null = null;
+handle('showSaved', async () => {
+  if (lastSaved) shell.showItemInFolder(lastSaved);
 });
 
 function createWindow() {

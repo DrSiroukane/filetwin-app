@@ -262,6 +262,34 @@ export class Database {
     this.db.exec('UPDATE file SET hash = NULL, details_read = 0');
   }
 
+  forgetAnswers() {
+    this.db.exec('DELETE FROM decision');
+  }
+
+  /** As on the first start. */
+  forgetEverything() {
+    this.transaction(() => {
+      this.db.exec(
+        'DELETE FROM folder; DELETE FROM file; DELETE FROM decision; DELETE FROM setting',
+      );
+    });
+  }
+
+  /** Gives the space of forgotten rows back to the disk. */
+  shrink() {
+    this.db.exec('PRAGMA wal_checkpoint(TRUNCATE); VACUUM; PRAGMA wal_checkpoint(TRUNCATE)');
+  }
+
+  counts() {
+    const files = this.db
+      .prepare('SELECT count(*) AS files, count(hash) AS hashed FROM file')
+      .get() as { files: number; hashed: number };
+    const { answers } = this.db.prepare('SELECT count(*) AS answers FROM decision').get() as {
+      answers: number;
+    };
+    return { ...files, answers, folders: this.folders().length };
+  }
+
   setWantedSizes(sizes: Iterable<number>) {
     const insert = this.db.prepare('INSERT INTO temp.wanted VALUES (?)');
     this.transaction(() => {

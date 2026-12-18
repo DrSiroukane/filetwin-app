@@ -11,6 +11,7 @@ import {
 } from '../shared/api';
 import { FileDetails } from './FileDetails';
 import { FileList } from './FileList';
+import { useToast } from './Toast';
 import { formatBytes, formatCount, formatFiles } from './text';
 
 type Run = (action: () => Promise<unknown>) => void;
@@ -156,10 +157,19 @@ function Comparison({ summary, state, run }: { summary: Summary; state: State; r
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<'path' | 'size' | 'date'>('path');
   const [selected, setSelected] = useState<number | null>(null);
-  const [saved, setSaved] = useState<{ kind: 'phone' | 'csv'; path: string | null } | null>(null);
+  const toast = useToast();
 
   const exportAs = (kind: 'phone' | 'csv') => () =>
-    run(async () => setSaved({ kind, path: await window.filetwin.exportResults(kind) }));
+    run(async () => {
+      const path = await window.filetwin.exportResults(kind);
+      if (!path) return;
+      const where =
+        kind === 'phone' ? '. Copy it to your phone and open it in FileTwin there.' : '';
+      toast(`Saved as ${path}${where}`, {
+        label: 'Show in folder',
+        run: () => run(() => window.filetwin.showSaved()),
+      });
+    });
 
   const part =
     summary.directions.find((candidate) => candidate.direction === direction) ??
@@ -234,12 +244,6 @@ function Comparison({ summary, state, run }: { summary: Summary; state: State; r
             Save as table
           </button>
         </div>
-        {saved?.path && (
-          <p className="success" role="status">
-            Saved as {saved.path}
-            {saved.kind === 'phone' && '. Copy it to your phone and open it in FileTwin there.'}
-          </p>
-        )}
         <div className="split">
           <FileList
             key={`${part.direction} ${group} ${sort} ${search} ${summary.revision}`}

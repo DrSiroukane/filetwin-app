@@ -1,14 +1,5 @@
 import { FILE_KINDS, type FileKind } from '@filetwin/core';
-import { useEffect, useState } from 'react';
-import {
-  APPEARANCES,
-  type Appearance,
-  type FolderState,
-  type Mode,
-  type PhoneReport,
-  type Place,
-  type State,
-} from '../shared/api';
+import type { FolderState, Mode, PhoneReport, Place, State } from '../shared/api';
 import { formatAge, formatBytes, formatDate, formatFiles, isOld } from './text';
 
 type Run = (action: () => Promise<unknown>) => void;
@@ -156,41 +147,6 @@ function Kinds({ state, run }: { state: State; run: Run }) {
   );
 }
 
-const APPEARANCE_LABELS: Record<Appearance, string> = {
-  auto: 'Auto',
-  light: 'Light',
-  dark: 'Dark',
-};
-
-/** Light or dark. Auto follows Windows (BR-UI-01). */
-function AppearanceSwitch({ run }: { run: Run }) {
-  const [appearance, setAppearance] = useState<Appearance | null>(null);
-  useEffect(() => {
-    window.filetwin.getAppearance().then(setAppearance);
-  }, []);
-  if (!appearance) return null;
-  return (
-    <fieldset className="modes appearance" aria-label="Appearance">
-      {APPEARANCES.map((choice) => (
-        <button
-          key={choice}
-          type="button"
-          aria-pressed={appearance === choice}
-          title={choice === 'auto' ? 'Follows the light or dark mode of Windows' : undefined}
-          onClick={() =>
-            run(async () => {
-              await window.filetwin.setAppearance(choice);
-              setAppearance(choice);
-            })
-          }
-        >
-          {APPEARANCE_LABELS[choice]}
-        </button>
-      ))}
-    </fieldset>
-  );
-}
-
 function ModeSwitch({ state, run }: { state: State; run: Run }) {
   return (
     <fieldset className="modes" aria-label="What to compare">
@@ -209,7 +165,14 @@ function ModeSwitch({ state, run }: { state: State; run: Run }) {
   );
 }
 
-export function Setup({ state, error, run }: { state: State; error: string | null; run: Run }) {
+interface SetupProps {
+  state: State;
+  error: string | null;
+  run: Run;
+  onSettings: () => void;
+}
+
+export function Setup({ state, error, run, onSettings }: SetupProps) {
   const { report, folders, progress, mode } = state;
   const busy = progress !== null;
   const mine = folders.filter((folder) =>
@@ -296,7 +259,15 @@ export function Setup({ state, error, run }: { state: State; error: string | nul
         </section>
       )}
       <p className="muted small">FileTwin never changes or deletes your files.</p>
-      <AppearanceSwitch run={run} />
+      <button type="button" className="plain settings-button" onClick={onSettings}>
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18">
+          <path
+            fill="currentColor"
+            d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.7 7.7 0 0 0-1.7-1L15 3h-4l-.3 2.9a7.7 7.7 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1L11 21h4l.3-2.9c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"
+          />
+        </svg>
+        Settings
+      </button>
     </aside>
   );
 }

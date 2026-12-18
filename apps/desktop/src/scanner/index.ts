@@ -22,6 +22,10 @@ function run(command: Command): Promise<unknown> {
       return service.importReport(command.path);
     case 'addFolder':
       return service.addFolder(command.path, command.place);
+    case 'clear':
+      return service.clear(command.what);
+    case 'technicalDetails':
+      return service.technicalDetails();
     case 'locate':
       return service.locate(command.index, command.copy);
     case 'exportResults':
