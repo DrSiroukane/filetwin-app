@@ -33,21 +33,27 @@ const keyOf = (file: ComputerFile) => `${file.volume}\n${file.path.toLowerCase()
  * Sizes worth reading: those of a checked file that also appear on the other side. A file of any
  * other size can't be identical to a file of the other side (BR-SCAN-10).
  */
-export function sizesOnBothSides<C extends ComputerFile>(
-  a: readonly C[],
-  b: readonly C[],
-  checked: (file: C) => boolean,
+export function sizesOnBothSides<F extends { size: number }>(
+  a: Iterable<F>,
+  b: Iterable<F>,
+  checked: (file: F) => boolean,
 ): Set<number> {
-  const sizesA = new Set(a.map((file) => file.size));
-  const sizesB = new Set(b.map((file) => file.size));
-  const sizes = new Set<number>();
-  const add = (files: readonly C[], other: Set<number>) => {
+  // Each side is read once, so it can come straight from a database, one file at a time.
+  const sizesOf = (files: Iterable<F>) => {
+    const all = new Set<number>();
+    const mine = new Set<number>();
     for (const file of files) {
-      if (file.size > 0 && other.has(file.size) && checked(file)) sizes.add(file.size);
+      if (file.size === 0) continue;
+      all.add(file.size);
+      if (checked(file)) mine.add(file.size);
     }
+    return { all, mine };
   };
-  add(a, sizesB);
-  add(b, sizesA);
+  const sideA = sizesOf(a);
+  const sideB = sizesOf(b);
+  const sizes = new Set<number>();
+  for (const size of sideA.mine) if (sideB.all.has(size)) sizes.add(size);
+  for (const size of sideB.mine) if (sideA.all.has(size)) sizes.add(size);
   return sizes;
 }
 

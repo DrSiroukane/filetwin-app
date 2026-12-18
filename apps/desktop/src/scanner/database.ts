@@ -127,6 +127,7 @@ const below = (path: string) => {
 export class Database {
   private readonly db: DatabaseSync;
   private readonly upsert: StatementSync;
+  private readonly statements = new Map<string, StatementSync>();
 
   constructor(path: string) {
     this.db = new DatabaseSync(path);
@@ -286,16 +287,18 @@ export class Database {
     );
   }
 
-  /** Every file in a folder, except those in a left-out folder. */
-  filesIn(folder: Folder, leftOut: readonly string[] = []): StoredFile[] {
-    return this.files(
+  /**
+   * Every file in a folder, except those in a left-out folder. They are read one at a time, because
+   * a drive can hold a million.
+   */
+  *filesIn(folder: Folder, leftOut: readonly string[] = []): Generator<StoredFile> {
+    const statement = this.prepared(
       `SELECT * FROM file WHERE drive_id = ? AND path >= ? AND path < ?
           ${leftOut.map(() => 'AND NOT (path >= ? AND path < ?)').join(' ')}
         ORDER BY path`,
-      folder.driveId,
-      ...below(folder.path),
-      ...leftOut.flatMap(below),
     );
+    const values = [folder.driveId, ...below(folder.path), ...leftOut.flatMap(below)];
+    for (const row of statement.iterate(...values)) yield toStoredFile(row as unknown as Row);
   }
 
   /** Photos and videos in a folder whose details are not known yet. */
@@ -371,6 +374,19 @@ export class Database {
             decision = excluded.decision`,
       )
       .run(...key, answer.size, answer.modified, decision);
+  }
+
+  /**
+   * A statement prepared once. Rows read one at a time also need it kept: once it is collected,
+   * they stop.
+   */
+  private prepared(sql: string): StatementSync {
+    let statement = this.statements.get(sql);
+    if (!statement) {
+      statement = this.db.prepare(sql);
+      this.statements.set(sql, statement);
+    }
+    return statement;
   }
 
   private files(sql: string, ...values: (string | number)[]): StoredFile[] {

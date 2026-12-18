@@ -12,6 +12,8 @@ import {
   utimesSync,
   writeFileSync,
 } from 'node:fs';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { type NewFile, ResultReader, type ResultRecord } from '@filetwin/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -678,6 +680,27 @@ describe('BR-MATCH-08: probable matches', () => {
     await importReport([phoneFile('DCIM/2.jpg', 'other', { capturedAt: '2026-05-02T10:11:12' })]);
     await compareAll();
     expect(database.needingDetails(database.folders()[0] as Folder)).toHaveLength(0);
+  });
+});
+
+describe('reading many files', () => {
+  it('keeps reading rows one at a time while memory is cleaned up', async () => {
+    for (let i = 0; i < 50; i++) disk.write(`f${i}.bin`, `content ${i}`);
+    await service.handle({ type: 'setMode', mode: 'folders' });
+    disk.write('B/other.bin', 'other');
+    await service.addFolder(disk.root, 'a');
+    await service.addFolder(disk.path('B'), 'b');
+    await compareAll();
+    const { database } = service as unknown as { database: Database };
+    setFlagsFromString('--expose-gc');
+    const gc = runInNewContext('gc') as () => void;
+    let count = 0;
+    const [a, b] = database.folders() as [Folder, Folder];
+    for (const _file of database.filesIn(a, [b.path])) {
+      gc();
+      count++;
+    }
+    expect(count).toBe(50);
   });
 });
 

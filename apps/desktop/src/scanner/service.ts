@@ -38,21 +38,52 @@ import { MEDIA_EXTENSIONS, readMediaDetails } from './media-details';
 import { type LoadedReport, loadReport } from './report';
 
 /** A file on the computer, with what the results show about it. */
-interface Copy {
-  volume: string;
-  /** The full path, with the last known drive letter. */
-  path: string;
+class Copy {
+  readonly volume: string;
   /** The path without the drive letter, as it is stored. */
-  stored: string;
-  size: number;
-  modified: number;
-  modifiedAt: string;
-  hash?: string;
-  unread?: UnreadReason;
+  readonly stored: string;
+  readonly size: number;
+  readonly modified: number;
+  declare readonly hash?: string;
+  declare readonly unread?: UnreadReason;
   /** Missing if not read yet. */
-  details?: MediaDetails;
-  drive: string;
-  seenAt: string;
+  declare readonly details?: MediaDetails;
+
+  /**
+   * A drive can hold a million files, so text that can be worked out is not kept for each one.
+   * Its folder is shared by all its files.
+   */
+  constructor(
+    private readonly folder: { lastLetter: string; drive: string },
+    file: StoredFile,
+    private readonly seen: number,
+  ) {
+    this.volume = file.driveId;
+    this.stored = file.path;
+    this.size = file.size;
+    this.modified = file.modified;
+    const self = this as { hash?: string; unread?: UnreadReason; details?: MediaDetails };
+    if (file.hash) self.hash = file.hash;
+    else if (file.unread) self.unread = file.unread;
+    if (file.details) self.details = file.details;
+  }
+
+  /** The full path, with the last known drive letter. */
+  get path() {
+    return this.folder.lastLetter + this.stored;
+  }
+
+  get drive() {
+    return this.folder.drive;
+  }
+
+  get modifiedAt() {
+    return new Date(this.modified).toISOString();
+  }
+
+  get seenAt() {
+    return new Date(this.seen).toISOString();
+  }
 }
 
 /** The results of one direction. Its matches have the numbers start, start + 1 and so on. */
@@ -353,7 +384,9 @@ export class Service {
       await this.listAll(signal);
       this.chooseSizes();
       await this.hashAll(signal);
-      await this.readDetails(signal);
+      this.compareNow();
+      // Without new details, the comparison above is already the result.
+      if ((await this.readDetails(signal)) === 0) return;
     } catch (error) {
       if (!(error instanceof Stopped)) throw error;
       // What was found so far is kept and compared. The rest becomes "not checked".
@@ -423,8 +456,18 @@ export class Service {
       this.database.setWantedSizes(sizesToHash((this.report as LoadedReport).files));
       return;
     }
-    const { a, b } = this.sides();
-    this.database.setWantedSizes(sizesOnBothSides(a.files, b.files, this.checked));
+    // Only sizes and names are needed, so no file is kept in memory.
+    const checked = (file: StoredFile) => this.kinds.has(kindOf(file.path));
+    const sizes = sizesOnBothSides(this.storedFiles('a'), this.storedFiles('b'), checked);
+    this.database.setWantedSizes(sizes);
+  }
+
+  /** A side's files, read one at a time, without the folders of the other side. */
+  private *storedFiles(place: Place): Generator<StoredFile> {
+    const folders = this.folders();
+    for (const folder of folders) {
+      if (folder.place === place) yield* this.database.filesIn(folder, leftOut(folder, folders));
+    }
   }
 
   private readonly checked = (file: Copy) => this.kinds.has(kindOf(file.stored));
@@ -479,17 +522,17 @@ export class Service {
   /**
    * Reads dates and sizes inside photos and videos, for probable matches, once per file. With a
    * phone, only if a phone file has no identical copy but has a capture or recording time. With two
-   * places, only for photos and videos without an identical copy on the other side.
+   * places, only for photos and videos without an identical copy on the other side. Needs the
+   * comparison made just before, and returns how many files it read.
    */
-  private async readDetails(signal: AbortSignal) {
-    this.compareNow();
+  private async readDetails(signal: AbortSignal): Promise<number> {
     const parts = this.parts ?? [];
     const wanted: { driveId: string; path: string }[] = [];
     if (this.mode === 'phone') {
       const searching = parts[0]?.matches.some(
         ({ result, file }) => result !== 'identical' && (file.capturedAt || file.recordedAt),
       );
-      if (!searching) return;
+      if (!searching) return 0;
       for (const folder of this.folders()) wanted.push(...this.database.needingDetails(folder));
     } else {
       for (const { matches, sources = [] } of parts) {
@@ -512,7 +555,7 @@ export class Service {
       else byDrive.set(drive, [file]);
     }
     const all = [...byDrive.values()].flat();
-    if (all.length === 0) return;
+    if (all.length === 0) return 0;
     const progress = this.track({
       phase: 'details',
       files: 0,
@@ -532,6 +575,7 @@ export class Service {
       }),
     );
     for (const result of results) if (result.status === 'rejected') throw result.reason;
+    return all.length;
   }
 
   private async decide(index: number, suggestion: number, decision: 'same' | 'different' | null) {
@@ -577,6 +621,9 @@ export class Service {
   }
 
   private compareNow() {
+    // The old results would otherwise stay in memory while the new ones are made.
+    this.parts = null;
+    this.sorted = null;
     if (this.mode === 'phone') this.comparePhone();
     else this.compareFolders();
     this.revision++;
@@ -590,7 +637,8 @@ export class Service {
     const copies = new Map<string, Copy>();
     for (const folder of folders) {
       const files = [...this.database.candidates(folder), ...this.database.withTimes(folder)];
-      for (const file of files) copies.set(`${file.driveId}\n${file.path}`, toCopy(folder, file));
+      const toCopy = copiesOf(folder);
+      for (const file of files) copies.set(`${file.driveId}\n${file.path}`, toCopy(file));
     }
     const answer = this.answers();
     const complete = folders.every((folder) => folder.complete);
@@ -611,12 +659,15 @@ export class Service {
     const folders = this.folders();
     const side = (place: Place): Side<Copy> => {
       const mine = folders.filter((folder) => folder.place === place);
+      const files: Copy[] = [];
+      for (const folder of mine) {
+        const toCopy = copiesOf(folder);
+        for (const file of this.database.filesIn(folder, leftOut(folder, folders))) {
+          files.push(toCopy(file));
+        }
+      }
       return {
-        files: mine.flatMap((folder) =>
-          this.database
-            .filesIn(folder, leftOut(folder, folders))
-            .map((file) => toCopy(folder, file)),
-        ),
+        files,
         scope: mine.map(fullPath),
         complete: mine.every((folder) => folder.complete),
       };
@@ -822,21 +873,13 @@ function leftOut(folder: Folder, folders: readonly Folder[]): string[] {
 const isMedia = (path: string) =>
   MEDIA_EXTENSIONS.has(path.slice(path.lastIndexOf('.') + 1).toLowerCase());
 
-function toCopy(folder: Folder, file: StoredFile): Copy {
-  const copy: Copy = {
-    volume: file.driveId,
-    path: folder.lastLetter + file.path,
-    stored: file.path,
-    size: file.size,
-    modified: file.modified,
-    modifiedAt: new Date(file.modified).toISOString(),
+/** Makes the files of one folder, which share what they know about it. */
+function copiesOf(folder: Folder) {
+  const shared = {
+    lastLetter: folder.lastLetter,
     drive: `${folder.driveLabel} (${folder.lastLetter})`,
-    seenAt: new Date(file.seenAt).toISOString(),
   };
-  if (file.hash) copy.hash = file.hash;
-  else if (file.unread) copy.unread = file.unread;
-  if (file.details) copy.details = file.details;
-  return copy;
+  return (file: StoredFile) => new Copy(shared, file, file.seenAt);
 }
 
 const filesOf = (match: Match<Copy>): Copy[] => {
