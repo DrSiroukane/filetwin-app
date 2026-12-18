@@ -567,6 +567,33 @@ export const fr = (f: Format): Messages => {
         notOpened:
           'FileTwin n’a pas été autorisé à ouvrir ce fichier. Dans FileTwin, touchez « Ouvrir les résultats » et choisissez-le.',
       },
+      trash: {
+        title: 'Corbeille',
+        intro:
+          "Photos et vidéos dans la corbeille d'Android. Touchez-en une pour la restaurer. Android les supprime définitivement à la fin du délai.",
+        empty: 'La corbeille est vide.',
+        daysLeft: (days: number) =>
+          days < 1
+            ? "Supprimé définitivement aujourd'hui"
+            : f.plural(days, {
+                one: `${f.count(days)} jour restant`,
+                other: `${f.count(days)} jours restants`,
+              }),
+        move: 'Mettre à la corbeille',
+        moveTitle: 'Mettre à la corbeille ?',
+        moveMessage: (name: string, size: number) =>
+          `${name} (${f.bytes(size)}) va dans la corbeille d'Android. Vous pouvez l'y restaurer pendant 30 jours.`,
+        seen: (drive: string, date: string) => `Une copie identique était sur ${drive} le ${date}.`,
+        old: (days: number) =>
+          `Ces résultats datent de ${f.count(days)} jours. Vérifiez sur l'ordinateur que la copie y est toujours.`,
+        moveButton: 'Déplacer',
+        moved: 'Mis à la corbeille.',
+        changed: "Ce fichier a changé depuis l'analyse : il n'a pas été mis à la corbeille.",
+        restoreTitle: 'Restaurer ce fichier ?',
+        restoreMessage: (name: string) => `${name} retourne dans son dossier et dans la galerie.`,
+        restore: 'Restaurer',
+        restored: 'Restauré.',
+      },
       overview: {
         title: 'Ce qui prend de la place',
         intro: 'Photos et vidéos seulement. Touchez un fichier pour l’ouvrir dans votre galerie.',

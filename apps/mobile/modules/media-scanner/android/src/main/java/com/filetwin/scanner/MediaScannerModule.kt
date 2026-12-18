@@ -1,9 +1,11 @@
 package com.filetwin.scanner
 
+import android.app.Activity
 import android.app.LocaleManager
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.content.IntentSender
 import android.net.Uri
 import android.os.Build
 import android.os.LocaleList
@@ -11,7 +13,9 @@ import android.provider.Settings
 import android.view.WindowInsets
 import android.os.Environment
 import android.os.StatFs
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.Exceptions
+import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -28,6 +32,11 @@ class MediaScannerModule : Module() {
   private val preferences by lazy { PreferencesStore(checkNotNull(appContext.reactContext)) }
   private val appearance by lazy { AppearanceSetting(preferences) }
   private val viewSettings by lazy { ViewSettings(preferences) }
+
+  private val trash by lazy { MediaTrash(checkNotNull(appContext.reactContext)) }
+
+  /** Waits for the user's answer to Android's question about the trash. */
+  private var asking: Promise? = null
 
   private val onChange: () -> Unit = { sendEvent("change", progress()) }
 
@@ -62,7 +71,7 @@ class MediaScannerModule : Module() {
     AsyncFunction("keepResults") { results.keepCandidate() }
     AsyncFunction("discardResults") { results.discardCandidate() }
 
-    // Settings. Clearing only ever touches FileTwin's own data (BR-SAFE-01).
+    // Settings. Clearing only ever touches FileTwin's own data (BR-SAFE-03).
     AsyncFunction("getStorage") { storage() }
     AsyncFunction("forgetHashes") { scanner.forgetHashes() }
     AsyncFunction("removeResults") { results.remove() }
@@ -89,6 +98,21 @@ class MediaScannerModule : Module() {
 
     // The app draws under Android's navigation bar, so the tabs keep this much space below them.
     Function("getBottomInset") { bottomInset() }
+
+    // Android's trash (BR-SAFE-05). Android asks the user each time, and the answer is true if they
+    // allowed it (BR-SAFE-06).
+    AsyncFunction("moveToTrash") { volumes: List<String>, ids: List<Long>, videos: List<Boolean>, trashed: Boolean, promise: Promise ->
+      ask(trash.trashRequest(itemsOf(volumes, ids, videos), trashed), promise)
+    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("deleteForever") { volumes: List<String>, ids: List<Long>, videos: List<Boolean>, promise: Promise ->
+      ask(trash.deleteRequest(itemsOf(volumes, ids, videos)), promise)
+    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("getTrash") Coroutine { -> withContext(Dispatchers.IO) { trash.list() } }
+    OnActivityResult { _, result ->
+      if (result.requestCode != ASK_REQUEST) return@OnActivityResult
+      asking?.resolve(result.resultCode == Activity.RESULT_OK)
+      asking = null
+    }
 
     // How the results are shown, remembered between visits.
     Function("getViewSetting") { key: String -> viewSettings.get(key) }
@@ -177,6 +201,23 @@ class MediaScannerModule : Module() {
   }
 
   /** What is on the phone now, as lists of the same length, or null without access. */
+  private fun itemsOf(volumes: List<String>, ids: List<Long>, videos: List<Boolean>): List<TrashItem> {
+    require(volumes.size == ids.size && ids.size == videos.size && ids.isNotEmpty()) {
+      "No files, or lists of different lengths"
+    }
+    return ids.indices.map { TrashItem(volumes[it], ids[it], videos[it]) }
+  }
+
+  private fun ask(request: IntentSender, promise: Promise) {
+    val activity = appContext.currentActivity ?: throw Exceptions.MissingActivity()
+    if (asking != null) {
+      promise.reject("ERR_BUSY", "Android is already asking", null)
+      return
+    }
+    asking = promise
+    activity.startIntentSenderForResult(request, ASK_REQUEST, null, 0, 0, 0)
+  }
+
   /** The height of Android's navigation bar, in density-independent pixels. */
   private fun bottomInset(): Double {
     val view = appContext.currentActivity?.window?.decorView ?: return 0.0
@@ -235,6 +276,10 @@ class MediaScannerModule : Module() {
       )
     },
   )
+
+  companion object {
+    private const val ASK_REQUEST = 7301
+  }
 }
 
 private val LANGUAGES = setOf("auto", "en", "fr", "ar")

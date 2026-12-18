@@ -26,6 +26,13 @@ import java.io.IOException
 
 internal enum class Access { FULL, PARTIAL, NONE }
 
+/** The address of one photo or video, for Android. */
+internal fun uriOf(volume: String, mediaId: Long, isVideo: Boolean): Uri = ContentUris.withAppendedId(
+  if (isVideo) MediaStore.Video.Media.getContentUri(volume)
+  else MediaStore.Images.Media.getContentUri(volume),
+  mediaId,
+)
+
 /** One photo or video as listed by Android, without opening it. */
 internal class ListedMedia(
   val volume: String,
@@ -47,7 +54,7 @@ internal class ReadMedia(val content: HashedContent, val capturedAt: String?)
 /** Android changed the file while it was being read, so its hash means nothing. */
 internal class ChangedDuringRead : Exception()
 
-/** Reads the phone's photos and videos. Nothing here can change a file (BR-SAFE-01). */
+/** Reads the phone's photos and videos. Nothing here can change a file (BR-SAFE-03). */
 internal class MediaLibrary(private val context: Context) {
   private val resolver get() = context.contentResolver
 
@@ -100,11 +107,6 @@ internal class MediaLibrary(private val context: Context) {
     }
   }
 
-  private fun uriOf(volume: String, mediaId: Long, isVideo: Boolean): Uri = ContentUris.withAppendedId(
-    if (isVideo) MediaStore.Video.Media.getContentUri(volume)
-    else MediaStore.Images.Media.getContentUri(volume),
-    mediaId,
-  )
 
   /** A small picture as a data address, or null if Android can't make one. */
   fun thumbnail(volume: String, mediaId: Long, isVideo: Boolean): String? = try {

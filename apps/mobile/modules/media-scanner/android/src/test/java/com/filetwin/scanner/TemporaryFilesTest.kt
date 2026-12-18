@@ -19,7 +19,7 @@ class TemporaryFilesTest {
     TemporaryFiles.clear(cache)
     assertEquals(0L, TemporaryFiles.size(cache))
     assertTrue(cache.isDirectory)
-    // BR-SAFE-01: a report the user saved is theirs.
+    // BR-SAFE-03: a report the user saved is theirs.
     assertTrue(saved.exists())
     root.deleteRecursively()
   }

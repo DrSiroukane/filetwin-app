@@ -433,6 +433,36 @@ describe('results from the computer', () => {
     await tap('Results');
   });
 
+  it('BR-SAFE-06: moves a photo to the trash after asking twice, and restores it', async () => {
+    await tap(/^plain\.jpg$/);
+    await tap('Move to trash');
+    // FileTwin asks first, and says where the copy was seen.
+    await waitFor(/An identical copy was on Backup \(D:\)/);
+    await tap(/^cancel$/i);
+    // Cancelling changes nothing: the file's details are still open.
+    await waitFor('D:\\Copies\\plain.jpg');
+    await tap('Move to trash');
+    await tap(/^move$/i);
+    // Then Android asks.
+    await tap(/^allow$/i);
+    await waitFor('Moved to the trash.');
+    await waitFor('Identical: 2 files');
+    expect(shell(`ls ${FOLDER}`)).not.toMatch(/^plain\.jpg$/m);
+
+    await tap('Trash');
+    await waitFor('plain.jpg');
+    await waitFor(/^(29|30) days left$/);
+    const shots = process.env.SCREENSHOTS ?? local;
+    writeFileSync(join(shots, 'trash.png'), adbBytes(['exec-out', 'screencap', '-p']));
+    await tap('plain.jpg');
+    await tap(/^restore$/i);
+    await tap(/^allow$/i);
+    await waitFor('Restored.');
+    expect(shell(`ls ${FOLDER}`)).toMatch(/^plain\.jpg$/m);
+    await tap('Back');
+    await waitFor('Identical: 3 files');
+  });
+
   it('leaves out a file that was removed, and marks one that was edited', async () => {
     shell(`rm ${FOLDER}/plain.jpg`);
     put('located.jpg', photo('edited after the comparison'));
@@ -633,7 +663,7 @@ describe('settings', () => {
     await tap('Clear temporary files');
     await tap(/^clear$/i);
     await waitForAnywhere('Temporary files: None');
-    // BR-SAFE-01: the saved report is the user's.
+    // BR-SAFE-03: the saved report is the user's.
     expect(shell(`ls ${REPORTS}`).trim()).toMatch(/\.filetwin\.gz$/);
     await tap('Home');
     await waitFor('FileTwin');

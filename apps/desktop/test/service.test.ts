@@ -580,7 +580,7 @@ describe('exporting', () => {
   });
 });
 
-it('BR-SAFE-01: changes nothing in the folders it scans', async () => {
+it('BR-SAFE-03: changes nothing in the folders it scans', async () => {
   const path = disk.write('a.jpg', 'beach');
   const before = statSync(path);
   await importReport([phoneFile('DCIM/1.jpg', 'beach')]);
@@ -985,7 +985,7 @@ describe('BR-UI-03: clearing saved data', () => {
     await compareAll();
     const before = statSync(disk.path('Holiday/beach.jpg'));
     return () => {
-      // BR-SAFE-01: the user's files are untouched.
+      // BR-SAFE-03: the user's files are untouched.
       const after = statSync(disk.path('Holiday/beach.jpg'));
       expect([after.mtimeMs, after.size]).toEqual([before.mtimeMs, before.size]);
       expect(readFileSync(disk.path('other.jpg'), 'utf8')).toBe('a longer file');

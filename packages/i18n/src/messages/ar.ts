@@ -561,6 +561,37 @@ export const ar = (f: Format): Messages => {
         notOpened:
           'لم يُسمح لـ FileTwin بفتح هذا الملف. في FileTwin، المس «فتح النتائج» واختره هناك.',
       },
+      trash: {
+        title: 'سلة المحذوفات',
+        intro:
+          'الصور والفيديوهات في سلة محذوفات أندرويد. المس أحدها لاستعادته. يحذفها أندرويد نهائيًا عند انتهاء مدتها.',
+        empty: 'سلة المحذوفات فارغة.',
+        daysLeft: (days: number) =>
+          days < 1
+            ? 'يُحذف نهائيًا اليوم'
+            : f.plural(days, {
+                zero: `بقي ${f.count(days)} يوم`,
+                one: 'بقي يوم واحد',
+                two: 'بقي يومان',
+                few: `بقيت ${f.count(days)} أيام`,
+                many: `بقي ${f.count(days)} يومًا`,
+                other: `بقي ${f.count(days)} يوم`,
+              }),
+        move: 'نقل إلى سلة المحذوفات',
+        moveTitle: 'النقل إلى سلة المحذوفات؟',
+        moveMessage: (name: string, size: number) =>
+          `ينتقل ${name} (${f.bytes(size)}) إلى سلة محذوفات أندرويد. يمكنك استعادته منها خلال 30 يومًا.`,
+        seen: (drive: string, date: string) => `كانت هناك نسخة مطابقة على ${drive} في ${date}.`,
+        old: (days: number) =>
+          `عمر هذه النتائج ${f.count(days)} يومًا. تحقق على الحاسوب من أن النسخة ما زالت هناك.`,
+        moveButton: 'نقل',
+        moved: 'نُقل إلى سلة المحذوفات.',
+        changed: 'تغيّر هذا الملف منذ الفحص، لذا لم يُنقل إلى سلة المحذوفات.',
+        restoreTitle: 'استعادة هذا الملف؟',
+        restoreMessage: (name: string) => `يعود ${name} إلى مجلده وإلى المعرض.`,
+        restore: 'استعادة',
+        restored: 'تمت الاستعادة.',
+      },
       overview: {
         title: 'ما يشغل المساحة',
         intro: 'الصور والفيديوهات فقط. المس ملفًا لفتحه في المعرض.',

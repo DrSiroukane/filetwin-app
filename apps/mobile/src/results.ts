@@ -148,3 +148,23 @@ export function explainReason(reason: string | undefined) {
   const reasons: Record<string, string> = text().phone.results.reasons;
   return reasons[reason ?? ''] ?? text().phone.results.reasons.other;
 }
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/** Past this, the confirmation warns that the copies may have gone (BR-SAFE-06). */
+export const OLD_RESULTS_DAYS = 7;
+
+/** Whole days since the comparison. */
+export const daysSince = (time: string, now = Date.now()) =>
+  Math.max(0, Math.floor((now - Date.parse(time)) / DAY));
+
+/** Whole days before Android deletes a file of its trash for ever. */
+export const daysLeft = (expiresSeconds: number, now = Date.now()) =>
+  Math.max(0, Math.floor((expiresSeconds * 1000 - now) / DAY));
+
+/**
+ * True if the file is still on the phone as it was scanned, and identical to a copy, so it may go
+ * to the trash (BR-SAFE-04).
+ */
+export const stillIdentical = (item: Item, current: CurrentFiles) =>
+  matchCurrent([item.record], current).items[0]?.group === 'identical';

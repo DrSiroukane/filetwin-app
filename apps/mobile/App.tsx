@@ -12,6 +12,7 @@ import { ScanCard } from './src/ScanCard';
 import { SettingsScreen } from './src/SettingsScreen';
 import { SummaryCard } from './src/SummaryCard';
 import { TAB_BAR_HEIGHT, type Tab, TabBar } from './src/TabBar';
+import { TrashScreen } from './src/TrashScreen';
 import { Body, InsetContext, SnackbarProvider, TopBar, themed, useColors } from './src/ui';
 import { useCurrent } from './src/useCurrent';
 import { useOverview } from './src/useOverview';
@@ -53,16 +54,18 @@ function Screens() {
   const [, setLanguage] = useState(currentLanguage());
   const [tab, setTab] = useState<Tab>('home');
   const [showLicences, setShowLicences] = useState(false);
-  // Android's back gesture leaves Licences, then goes back to Home, then leaves the app.
+  const [showTrash, setShowTrash] = useState(false);
+  // Android's back gesture leaves Licences or the trash, then goes back to Home, then leaves.
   useEffect(() => {
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
       if (showLicences) setShowLicences(false);
+      else if (showTrash) setShowTrash(false);
       else if (tab !== 'home') setTab('home');
       else return false;
       return true;
     });
     return () => back.remove();
-  }, [tab, showLicences]);
+  }, [tab, showLicences, showTrash]);
   // Read again when access changes, and when a scan starts or ends.
   const scanKey = `${status?.mediaAccess} ${status?.progress === null}`;
   const overview = useOverview(scanKey);
@@ -116,8 +119,19 @@ function Screens() {
         </View>
       </>
     );
+  } else if (tab === 'results' && showTrash) {
+    content = <TrashScreen onClose={() => setShowTrash(false)} onChanged={current.refresh} />;
   } else if (tab === 'results' && results) {
-    content = <ResultsScreen key={opened} results={results} {...current} />;
+    content = (
+      <ResultsScreen
+        key={opened}
+        results={results}
+        matched={current.matched}
+        error={current.error}
+        onTrash={() => setShowTrash(true)}
+        onChanged={current.refresh}
+      />
+    );
   } else if (tab === 'results') {
     content = (
       <>
@@ -160,6 +174,7 @@ function Screens() {
         onChange={(next) => {
           setTab(next);
           setShowLicences(false);
+          setShowTrash(false);
         }}
       />
     </View>

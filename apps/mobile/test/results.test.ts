@@ -9,12 +9,15 @@ import {
 import { describe, expect, it } from 'vitest';
 import type { CurrentFiles } from '../modules/media-scanner';
 import {
+  daysLeft,
+  daysSince,
   explainClues,
   explainReason,
   FIRST_BROWSING,
   matchCurrent,
   readResults,
   select,
+  stillIdentical,
   summaryOf,
 } from '../src/results';
 
@@ -209,4 +212,33 @@ it('shows probable versions in their own group, never as identical', async () =>
   expect(explainClues(records[1]?.suggestions?.[0]?.clues ?? [])).toBe(
     'Same capture time, Same proportions',
   );
+});
+
+describe('the trash', () => {
+  it('BR-SAFE-04: lets only an identical file that is unchanged go to the trash', async () => {
+    const { records } = await readResults(pieces(text));
+    const current = onPhone(all);
+    const { items } = matchCurrent(records, current);
+    const identical = items.find((item) => item.group === 'identical');
+    const other = items.find((item) => item.group !== 'identical');
+    if (!identical || !other) throw new Error('Test results without both kinds');
+    expect(stillIdentical(identical, current)).toBe(true);
+    expect(stillIdentical(other, current)).toBe(false);
+    // Edited since the scan, or already gone.
+    const position = current.paths.indexOf(identical.record.path);
+    const edited = {
+      ...current,
+      sizes: current.sizes.map((size, i) => (i === position ? size + 1 : size)),
+    };
+    expect(stillIdentical(identical, edited)).toBe(false);
+    expect(stillIdentical(identical, onPhone([]))).toBe(false);
+  });
+
+  it('counts the days since the comparison, and those left in the trash', () => {
+    const now = Date.parse('2026-12-18T12:00:00Z');
+    expect(daysSince('2026-12-10T11:00:00Z', now)).toBe(8);
+    expect(daysSince('2026-12-19T11:00:00Z', now)).toBe(0);
+    expect(daysLeft(now / 1000 + 30 * 86_400, now)).toBe(30);
+    expect(daysLeft(now / 1000 - 10, now)).toBe(0);
+  });
 });

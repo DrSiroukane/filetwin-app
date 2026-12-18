@@ -371,7 +371,7 @@ export class Service {
 
   /**
    * Forgets some of FileTwin's own data. The main process asks the user first (BR-UI-03). No file
-   * of the user's is touched (BR-SAFE-01).
+   * of the user's is touched (BR-SAFE-03).
    */
   async clear(what: Clearing) {
     this.requireIdle();

@@ -39,14 +39,33 @@ import {
   formatMonth,
   messageOf,
 } from './text';
-import { Body, Button, Notice, TopBar, themed, useBottomInset } from './ui';
+import { moveToTrash, restore } from './trash';
+import {
+  Body,
+  Button,
+  IconButton,
+  Notice,
+  TopBar,
+  themed,
+  useBottomInset,
+  useSnackbar,
+} from './ui';
 
 const dateOf = (time: string) => formatDate(Date.parse(time));
 
 /** How far the sheet must be dragged down to close. Less, and it springs back. */
 const CLOSE_DISTANCE = 120;
 
-function Details({ item, onClose }: { item: Item; onClose: () => void }) {
+function Details({
+  item,
+  onClose,
+  onTrash,
+}: {
+  item: Item;
+  onClose: () => void;
+  /** Only for an identical file (BR-SAFE-04). */
+  onTrash?: (() => void) | undefined;
+}) {
   const styles = useStyles();
   const [error, setError] = useState<string | null>(null);
   const { height } = useWindowDimensions();
@@ -132,6 +151,7 @@ function Details({ item, onClose }: { item: Item; onClose: () => void }) {
               ))}
             {error && <Body tone="error">{error}</Body>}
             <Button label={t.openGallery} onPress={show} />
+            {onTrash && <Button label={all.phone.trash.move} secondary onPress={onTrash} />}
             <Button label={all.common.close} secondary onPress={close} />
           </ScrollView>
         </Animated.View>
@@ -243,10 +263,15 @@ interface ResultsScreenProps {
   /** Null while the phone's files are read. */
   matched: CurrentResults | null;
   error: string | null;
+  /** Opens the trash. */
+  onTrash: () => void;
+  /** Files left the gallery or came back, so they are read again. */
+  onChanged: () => void;
 }
 
-export function ResultsScreen({ results, matched, error }: ResultsScreenProps) {
+export function ResultsScreen({ results, matched, error, onTrash, onChanged }: ResultsScreenProps) {
   const styles = useStyles();
+  const snackbar = useSnackbar();
   const [group, setGroup] = useState<Group>('identical');
   const [browsing, setBrowsing] = useState<Browsing>(() => ({
     ...FIRST_BROWSING,
@@ -257,6 +282,33 @@ export function ResultsScreen({ results, matched, error }: ResultsScreenProps) {
   // By folder, one level: a phone's media sits in a few shallow folders (BR-UI-08).
   const [folder, setFolder] = useState<string | null>(null);
   const t = text().phone.results;
+
+  /** BR-SAFE-04 to BR-SAFE-06: asked twice, then Android's trash, with a way back. */
+  const trashOne = async (item: Item) => {
+    const tr = text().phone.trash;
+    try {
+      const outcome = await moveToTrash(item, results);
+      if (outcome === 'cancelled') return;
+      setOpen(null);
+      if (outcome === 'changed') {
+        snackbar(tr.changed);
+        return;
+      }
+      onChanged();
+      const file = { volume: item.record.volume, id: item.id, isVideo: item.isVideo };
+      snackbar(tr.moved, {
+        label: tr.restore,
+        run: () => {
+          restore([file]).then(
+            (done) => done && onChanged(),
+            (cause) => snackbar(messageOf(cause)),
+          );
+        },
+      });
+    } catch (cause) {
+      snackbar(messageOf(cause));
+    }
+  };
 
   const changeView = (next: ViewMode) => {
     setView(next);
@@ -333,7 +385,9 @@ export function ResultsScreen({ results, matched, error }: ResultsScreenProps) {
 
   return (
     <View style={styles.screen}>
-      <TopBar title={t.title} />
+      <TopBar title={t.title}>
+        <IconButton label={text().phone.trash.title} glyph={'\u{1F5D1}\uFE0F'} onPress={onTrash} />
+      </TopBar>
       {error && (
         <View style={styles.info}>
           <Body tone="error">{error}</Body>
@@ -455,7 +509,13 @@ export function ResultsScreen({ results, matched, error }: ResultsScreenProps) {
           )}
         </>
       )}
-      {open && <Details item={open} onClose={() => setOpen(null)} />}
+      {open && (
+        <Details
+          item={open}
+          onClose={() => setOpen(null)}
+          onTrash={open.group === 'identical' ? () => trashOne(open) : undefined}
+        />
+      )}
     </View>
   );
 }

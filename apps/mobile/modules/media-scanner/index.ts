@@ -72,6 +72,18 @@ export interface Overview {
   largest: ListedFile[];
 }
 
+/** A photo or video in Android's trash. */
+export interface TrashedFile {
+  volume: string;
+  id: number;
+  isVideo: boolean;
+  /** As it was before the trash, such as DCIM/Camera/IMG_1.jpg. */
+  path: string;
+  size: number;
+  /** When Android deletes it for ever, in seconds since 1970. */
+  expires: number;
+}
+
 export interface Storage {
   databaseBytes: number;
   files: number;
@@ -139,6 +151,20 @@ declare class MediaScanner extends NativeModule<{
   /** "auto", "light" or "dark". */
   getAppearance(): string;
   setAppearance(appearance: 'auto' | 'light' | 'dark'): void;
+  /**
+   * Asks Android to move these files to its trash, or with false to restore them (BR-SAFE-05).
+   * Android asks the user: true if they allowed it.
+   */
+  moveToTrash(
+    volumes: string[],
+    ids: number[],
+    videos: boolean[],
+    trashed: boolean,
+  ): Promise<boolean>;
+  /** Asks Android to delete these files for ever. True if the user allowed it. */
+  deleteForever(volumes: string[], ids: number[], videos: boolean[]): Promise<boolean>;
+  /** The photos and videos in Android's trash, soonest to go first. */
+  getTrash(): Promise<TrashedFile[]>;
   /** The height of Android's navigation bar, which the app draws under. */
   getBottomInset(): number;
   /** Null until the user chooses. */

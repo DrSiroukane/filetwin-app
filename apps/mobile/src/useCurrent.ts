@@ -33,5 +33,5 @@ export function useCurrent(results: Results | null, refreshKey: string) {
     () => (results && current ? matchCurrent(results.records, current) : null),
     [results, current],
   );
-  return { matched, error };
+  return { matched, error, refresh };
 }

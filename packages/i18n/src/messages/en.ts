@@ -540,6 +540,33 @@ export const en = (f: Format) => {
         notOpened:
           'FileTwin was not allowed to open this file. In FileTwin, tap "Open results" and choose it there.',
       },
+      trash: {
+        title: 'Trash',
+        intro:
+          "Photos and videos in Android's trash. Tap one to restore it. Android deletes them for ever when their time is up.",
+        empty: 'The trash is empty.',
+        daysLeft: (days: number) =>
+          days < 1
+            ? 'Deleted for ever today'
+            : f.plural(days, {
+                one: `${f.count(days)} day left`,
+                other: `${f.count(days)} days left`,
+              }),
+        move: 'Move to trash',
+        moveTitle: 'Move to the trash?',
+        moveMessage: (name: string, size: number) =>
+          `${name} (${f.bytes(size)}) goes to Android's trash. You can restore it there for 30 days.`,
+        seen: (drive: string, date: string) => `An identical copy was on ${drive} on ${date}.`,
+        old: (days: number) =>
+          `These results are ${f.count(days)} days old. Check on the computer that the copy is still there.`,
+        moveButton: 'Move',
+        moved: 'Moved to the trash.',
+        changed: 'This file changed since the scan, so it was not moved to the trash.',
+        restoreTitle: 'Restore this file?',
+        restoreMessage: (name: string) => `${name} goes back to its folder and to the gallery.`,
+        restore: 'Restore',
+        restored: 'Restored.',
+      },
       overview: {
         title: 'What takes space',
         intro: 'Photos and videos only. Tap a file to open it in your gallery.',
