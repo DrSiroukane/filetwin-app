@@ -100,6 +100,10 @@ declare class MediaScanner extends NativeModule<{
   /** A small JPEG as a data address, or null if there is none. */
   getThumbnail(volume: string, id: number, isVideo: boolean): Promise<string | null>;
   showInGallery(volume: string, id: number, isVideo: boolean): void;
+
+  /** "auto", "light" or "dark". */
+  getAppearance(): string;
+  setAppearance(appearance: 'auto' | 'light' | 'dark'): void;
 }
 
 export default requireNativeModule<MediaScanner>('MediaScanner');

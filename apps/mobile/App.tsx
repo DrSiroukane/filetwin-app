@@ -1,18 +1,21 @@
 import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { AccessCard } from './src/AccessCard';
+import { AppearanceCard } from './src/AppearanceCard';
 import { OverviewScreen } from './src/OverviewScreen';
 import { ReportCard } from './src/ReportCard';
 import { ResultsCard } from './src/ResultsCard';
 import { ResultsScreen } from './src/ResultsScreen';
 import { ScanCard } from './src/ScanCard';
 import { formatBytes, formatFiles } from './src/text';
-import { Body, Button, Card, colors, Row } from './src/ui';
+import { Body, Button, Card, Row, themed, useColors } from './src/ui';
 import { useOverview } from './src/useOverview';
 import { useResults } from './src/useResults';
 import { useScanner } from './src/useScanner';
 
 export default function App() {
+  const styles = useStyles();
+  const colors = useColors();
   const { status, refresh } = useScanner();
   const { results, busy, error, opened, choose } = useResults();
   const [showResults, setShowResults] = useState(false);
@@ -46,7 +49,7 @@ export default function App() {
   if (showOverview && overview) {
     return (
       <View style={styles.page}>
-        <StatusBar barStyle="dark-content" />
+        <StatusBar barStyle={colors.statusBar} />
         <OverviewScreen overview={overview} records={results?.records} onClose={closeOverview} />
       </View>
     );
@@ -54,14 +57,14 @@ export default function App() {
   if (showResults && results) {
     return (
       <View style={styles.page}>
-        <StatusBar barStyle="dark-content" />
+        <StatusBar barStyle={colors.statusBar} />
         <ResultsScreen key={opened} results={results} onClose={closeResults} />
       </View>
     );
   }
   return (
     <View style={styles.page}>
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle={colors.statusBar} />
       <ScrollView ref={scroller} contentContainerStyle={styles.content}>
         <Text accessibilityRole="header" style={styles.name}>
           FileTwin
@@ -97,14 +100,17 @@ export default function App() {
             {!urgent && resultsCard}
           </>
         )}
+        <AppearanceCard />
       </ScrollView>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: colors.page, paddingTop: StatusBar.currentHeight },
-  // The bottom space keeps the last button above Android's navigation bar.
-  content: { padding: 16, paddingBottom: 72, gap: 16 },
-  name: { fontSize: 28, fontWeight: '700', color: colors.text, paddingHorizontal: 4 },
-});
+const useStyles = themed((colors) =>
+  StyleSheet.create({
+    page: { flex: 1, backgroundColor: colors.page, paddingTop: StatusBar.currentHeight },
+    // The bottom space keeps the last button above Android's navigation bar.
+    content: { padding: 16, paddingBottom: 72, gap: 16 },
+    name: { fontSize: 28, fontWeight: '700', color: colors.text, paddingHorizontal: 4 },
+  }),
+);

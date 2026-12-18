@@ -18,6 +18,10 @@ class MediaScannerModule : Module() {
 
   private val results by lazy { ResultsFile(checkNotNull(appContext.reactContext)) }
 
+  private val appearance by lazy {
+    AppearanceSetting(PreferencesStore(checkNotNull(appContext.reactContext)))
+  }
+
   private val onChange: () -> Unit = { sendEvent("change", progress()) }
 
   override fun definition() = ModuleDefinition {
@@ -50,6 +54,10 @@ class MediaScannerModule : Module() {
     AsyncFunction("readResults") { results.read() }
     AsyncFunction("keepResults") { results.keepCandidate() }
     AsyncFunction("discardResults") { results.discardCandidate() }
+
+    // Synchronous, so the app starts in the right mode.
+    Function("getAppearance") { appearance.get() }
+    Function("setAppearance") { value: String -> appearance.set(value) }
 
     OnNewIntent { intent -> appContext.currentActivity?.intent = intent }
     Function("takeSharedFile") { takeSharedFile() }

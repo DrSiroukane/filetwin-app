@@ -24,7 +24,7 @@ import {
   select,
 } from './results';
 import { formatBytes, formatCount, formatDate, formatFiles, messageOf } from './text';
-import { Body, Button, colors, Notice } from './ui';
+import { Body, Button, Notice, themed } from './ui';
 
 const LABELS: Record<Group, string> = {
   identical: 'Identical',
@@ -47,6 +47,7 @@ const EXPLANATIONS: Record<Group, string> = {
 const dateOf = (time: string) => formatDate(Date.parse(time));
 
 function Details({ item, onClose }: { item: Item; onClose: () => void }) {
+  const styles = useStyles();
   const [error, setError] = useState<string | null>(null);
   const { record, id, isVideo, group } = item;
   const show = () => {
@@ -105,6 +106,7 @@ function Details({ item, onClose }: { item: Item; onClose: () => void }) {
 
 /** What is still true about the results, in a few sentences. */
 function Info({ results, missing }: { results: Results; missing: number | null }) {
+  const styles = useStyles();
   const { header, records } = results;
   const incomplete = header.searched.some((folder) => !folder.complete);
   const otherPhone = records.length > 0 && missing === records.length;
@@ -131,6 +133,7 @@ function Info({ results, missing }: { results: Results; missing: number | null }
 }
 
 export function ResultsScreen({ results, onClose }: { results: Results; onClose: () => void }) {
+  const styles = useStyles();
   const [current, setCurrent] = useState<CurrentFiles | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [group, setGroup] = useState<Group>('identical');
@@ -256,36 +259,38 @@ export function ResultsScreen({ results, onClose }: { results: Results; onClose:
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  heading: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 8, gap: 4 },
-  link: { fontSize: 15, fontWeight: '600', color: colors.accent },
-  title: { fontSize: 24, fontWeight: '700', color: colors.text },
-  info: { paddingHorizontal: 20, paddingBottom: 10, gap: 8 },
-  tabs: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 12 },
-  tab: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 10,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: 'transparent',
-    backgroundColor: colors.card,
-  },
-  selected: { borderColor: colors.accent },
-  count: { fontSize: 18, fontWeight: '700', color: colors.text },
-  tabLabel: { fontSize: 12, color: colors.muted },
-  list: { flex: 1, backgroundColor: colors.card },
-  listContent: { paddingBottom: 72 },
-  empty: { padding: 32, textAlign: 'center', fontSize: 15, color: colors.muted },
-  backdrop: {
-    flex: 1,
-    justifyContent: 'center',
-    padding: 20,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-  },
-  sheet: { maxHeight: '85%', borderRadius: 16, backgroundColor: colors.card },
-  sheetContent: { padding: 20, gap: 12 },
-  sheetTitle: { fontSize: 18, fontWeight: '600', color: colors.text },
-  copy: { gap: 2 },
-});
+const useStyles = themed((colors) =>
+  StyleSheet.create({
+    screen: { flex: 1 },
+    heading: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 8, gap: 4 },
+    link: { fontSize: 15, fontWeight: '600', color: colors.accent },
+    title: { fontSize: 24, fontWeight: '700', color: colors.text },
+    info: { paddingHorizontal: 20, paddingBottom: 10, gap: 8 },
+    tabs: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 12 },
+    tab: {
+      flex: 1,
+      alignItems: 'center',
+      paddingVertical: 10,
+      borderRadius: 12,
+      borderWidth: 2,
+      borderColor: 'transparent',
+      backgroundColor: colors.card,
+    },
+    selected: { borderColor: colors.accent },
+    count: { fontSize: 18, fontWeight: '700', color: colors.text },
+    tabLabel: { fontSize: 12, color: colors.muted },
+    list: { flex: 1, backgroundColor: colors.card },
+    listContent: { paddingBottom: 72 },
+    empty: { padding: 32, textAlign: 'center', fontSize: 15, color: colors.muted },
+    backdrop: {
+      flex: 1,
+      justifyContent: 'center',
+      padding: 20,
+      backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    },
+    sheet: { maxHeight: '85%', borderRadius: 16, backgroundColor: colors.card },
+    sheetContent: { padding: 20, gap: 12 },
+    sheetTitle: { fontSize: 18, fontWeight: '600', color: colors.text },
+    copy: { gap: 2 },
+  }),
+);

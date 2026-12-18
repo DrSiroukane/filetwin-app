@@ -17,6 +17,7 @@ import {
   APP,
   adb,
   adbBytes,
+  pixel,
   requireEmulator,
   screen,
   scrollToTop,
@@ -539,4 +540,38 @@ it('BR-SCAN-06: says so when only some photos are shared', async () => {
   await waitForAnywhere('This scan covers only the photos and videos you selected for FileTwin.');
   const { header } = await exportReport();
   expect(header.partialAccess).toBe(true);
+});
+
+describe('appearance', () => {
+  /** The page beside the cards, halfway down the screen. */
+  const dark = () => pixel(8, 1200).reduce((sum, value) => sum + value, 0) < 150;
+  async function until(wanted: boolean) {
+    for (let i = 0; i < 20 && dark() !== wanted; i++) await sleep(250);
+    expect(dark()).toBe(wanted);
+  }
+  const restart = async () => {
+    shell(`am force-stop ${APP}`);
+    open();
+    await waitFor('FileTwin');
+  };
+  afterAll(() => shell('cmd uimode night no'));
+
+  it('BR-UI-01: follows Android, or the mode chosen, after a restart too', async () => {
+    shell('cmd uimode night no');
+    await restart();
+    await until(false);
+
+    await tap('Dark');
+    await until(true);
+    await restart();
+    await until(true);
+
+    await tap('Auto');
+    await until(false);
+    // Android switches while the app is open.
+    shell('cmd uimode night yes');
+    await until(true);
+    shell('cmd uimode night no');
+    await until(false);
+  });
 });

@@ -109,3 +109,14 @@ export async function waitForAnywhere(wanted: Wanted) {
   }
   return waitFor(wanted, 2);
 }
+
+/** The colour of one pixel of the screen, as red, green and blue from 0 to 255. */
+export function pixel(x: number, y: number): [number, number, number] {
+  const raw = adbBytes(['exec-out', 'screencap']);
+  const width = raw.readUInt32LE(0);
+  const height = raw.readUInt32LE(4);
+  // Android 9 and later add a colour space after the format.
+  const header = raw.length - width * height * 4;
+  const at = header + (y * width + x) * 4;
+  return [raw[at] ?? 0, raw[at + 1] ?? 0, raw[at + 2] ?? 0];
+}

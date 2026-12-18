@@ -5,7 +5,7 @@ import MediaScanner, { type Overview } from '../modules/media-scanner';
 import { FileRow, ROW_HEIGHT } from './files';
 import { labelFiles, share } from './overview';
 import { formatBytes, formatFiles, messageOf } from './text';
-import { Body, colors } from './ui';
+import { Body, themed } from './ui';
 
 type Tab = 'largest' | 'folders' | 'years';
 const TABS: [Tab, string][] = [
@@ -25,6 +25,7 @@ function Bar({
   bytes: number;
   largest: number;
 }) {
+  const styles = useStyles();
   return (
     <View
       style={styles.bar}
@@ -53,6 +54,7 @@ interface OverviewScreenProps {
 }
 
 export function OverviewScreen({ overview, records, onClose }: OverviewScreenProps) {
+  const styles = useStyles();
   const [view, setView] = useState<Tab>('largest');
   const [error, setError] = useState<string | null>(null);
   const labels = useMemo(() => labelFiles(overview.largest, records), [overview, records]);
@@ -145,36 +147,38 @@ export function OverviewScreen({ overview, records, onClose }: OverviewScreenPro
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  heading: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 12, gap: 6 },
-  link: { fontSize: 15, fontWeight: '600', color: colors.accent },
-  title: { fontSize: 24, fontWeight: '700', color: colors.text },
-  tabs: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 12 },
-  tab: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 10,
-    borderRadius: 12,
-    backgroundColor: colors.card,
-  },
-  selected: { backgroundColor: colors.accent },
-  tabLabel: { fontSize: 15, fontWeight: '600', color: colors.text },
-  selectedLabel: { color: '#FFFFFF' },
-  list: { flex: 1, backgroundColor: colors.card },
-  listContent: { paddingBottom: 72 },
-  empty: { padding: 24, textAlign: 'center', fontSize: 14, color: colors.muted },
-  bar: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    gap: 6,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.track,
-  },
-  barText: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
-  barLabel: { flex: 1, fontSize: 15, color: colors.text },
-  barSize: { fontSize: 15, fontWeight: '600', color: colors.text },
-  track: { height: 8, borderRadius: 4, backgroundColor: colors.track, overflow: 'hidden' },
-  fill: { height: 8, borderRadius: 4, backgroundColor: colors.accent },
-  files: { fontSize: 13, color: colors.muted },
-});
+const useStyles = themed((colors) =>
+  StyleSheet.create({
+    screen: { flex: 1 },
+    heading: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 12, gap: 6 },
+    link: { fontSize: 15, fontWeight: '600', color: colors.accent },
+    title: { fontSize: 24, fontWeight: '700', color: colors.text },
+    tabs: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 12 },
+    tab: {
+      flex: 1,
+      alignItems: 'center',
+      paddingVertical: 10,
+      borderRadius: 12,
+      backgroundColor: colors.card,
+    },
+    selected: { backgroundColor: colors.accent },
+    tabLabel: { fontSize: 15, fontWeight: '600', color: colors.text },
+    selectedLabel: { color: colors.onAccent },
+    list: { flex: 1, backgroundColor: colors.card },
+    listContent: { paddingBottom: 72 },
+    empty: { padding: 24, textAlign: 'center', fontSize: 14, color: colors.muted },
+    bar: {
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      gap: 6,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.track,
+    },
+    barText: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
+    barLabel: { flex: 1, fontSize: 15, color: colors.text },
+    barSize: { fontSize: 15, fontWeight: '600', color: colors.text },
+    track: { height: 8, borderRadius: 4, backgroundColor: colors.track, overflow: 'hidden' },
+    fill: { height: 8, borderRadius: 4, backgroundColor: colors.accent },
+    files: { fontSize: 13, color: colors.muted },
+  }),
+);
