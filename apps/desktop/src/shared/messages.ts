@@ -1,10 +1,10 @@
 // Between the main process and the scanner process. The window never sends these directly.
-import type { Request, State } from './api';
+import type { Place, Request, State } from './api';
 
 export type Command =
   | Request
   | { type: 'importReport'; path: string }
-  | { type: 'addFolder'; path: string }
+  | { type: 'addFolder'; path: string; place: Place }
   | { type: 'locate'; index: number; copy: number }
   | { type: 'exportResults'; kind: 'phone' | 'csv'; path: string; locale: string };
 

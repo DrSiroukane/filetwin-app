@@ -89,12 +89,15 @@ export function compare<C extends ComputerFile>(
     const notChecked = (doubt: Doubt<C>): Match<C> => ({ result: 'not-checked', file, doubt });
 
     if (file.size === 0) return notChecked({ reason: 'empty-file' });
-    if (file.hash === undefined) {
-      return notChecked({ reason: 'phone-file-unread', unread: file.unread ?? 'other' });
+    // A file with neither a hash nor a reason was not read because nothing has its size.
+    if (file.hash === undefined && file.unread !== undefined) {
+      return notChecked({ reason: 'phone-file-unread', unread: file.unread });
     }
     if (!sameAlgorithm) return notChecked({ reason: 'different-algorithm' });
 
-    const copies = (byHash.get(file.hash) ?? []).filter((copy) => copy.size === file.size);
+    const { hash } = file;
+    const copies =
+      hash === undefined ? [] : (byHash.get(hash) ?? []).filter((copy) => copy.size === file.size);
     if (copies.length > 0) return { result: 'identical', file, copies };
 
     const suggestions = probable.suggest(file);

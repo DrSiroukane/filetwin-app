@@ -14,13 +14,13 @@ import {
 } from 'node:fs';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { type NewFile, ResultReader, type ResultRecord } from '@filetwin/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Database, Folder } from '../src/scanner/database';
 import type { Drive } from '../src/scanner/drives';
-import { listWindowsDrives } from '../src/scanner/drives';
+import { cachedDrives, listWindowsDrives } from '../src/scanner/drives';
 import { hashFile } from '../src/scanner/files';
 import { Service } from '../src/scanner/service';
-import type { Details, ResultGroup } from '../src/shared/api';
+import type { Details, ResultGroup, State } from '../src/shared/api';
 import { phoneFile, reportBytes, sha256, temporaryFolder } from './helpers';
 import { jpeg, tiff } from './media';
 
@@ -32,14 +32,14 @@ let disk: ReturnType<typeof temporaryFolder>;
 let data: ReturnType<typeof temporaryFolder>;
 let drives: Drive[];
 let service: Service;
-let onProgress: () => void;
+let onProgress: (change: Pick<State, 'progress'>) => void;
 
 function newService() {
   return new Service({
     dataFolder: data.root,
     appVersion: 'test',
     listDrives: async () => drives,
-    onChange: () => onProgress(),
+    onChange: (change) => onProgress(change),
   });
 }
 
@@ -73,13 +73,22 @@ async function rows(
   search = '',
   sort: 'path' | 'size' | 'date' = 'path',
 ) {
-  const options = { type: 'getRows', group, search, sort, offset: 0, limit: 500 } as const;
+  const options = {
+    type: 'getRows',
+    direction: 'phone',
+    group,
+    search,
+    sort,
+    offset: 0,
+    limit: 500,
+  } as const;
   return (await service.handle(options)) as Awaited<{
     total: number;
     rows: { path: string; note: string; index: number }[];
   }>;
 }
 const paths = async (group: ResultGroup) => (await rows(group)).rows.map((row) => row.path);
+const totalsOf = (state: State) => state.summary?.directions[0]?.totals;
 
 describe('comparing', () => {
   it('BR-MATCH-01, BR-MATCH-02: finds copies by content, whatever their name', async () => {
@@ -93,10 +102,13 @@ describe('comparing', () => {
     await service.addFolder(disk.root);
     const state = await compareAll();
 
-    expect(state.summary).toMatchObject({
-      complete: true,
-      totals: { identical: { files: 1, bytes: 5 }, 'not-found': { files: 1, bytes: 5 } },
-    });
+    expect(state.summary?.directions).toMatchObject([
+      {
+        direction: 'phone',
+        complete: true,
+        totals: { identical: { files: 1, bytes: 5 }, 'not-found': { files: 1, bytes: 5 } },
+      },
+    ]);
     expect(await paths('not-found')).toEqual(['DCIM/IMG_2.jpg']);
     const [row] = (await rows('identical')).rows;
     const details = await service.handle({ type: 'getDetails', index: row?.index ?? -1 });
@@ -138,7 +150,7 @@ describe('comparing', () => {
     await service.open();
     const state = await service.getState();
     expect(state.report).toMatchObject({ deviceName: 'Test phone', files: 1 });
-    expect(state.summary?.totals.identical.files).toBe(1);
+    expect(totalsOf(state)?.identical.files).toBe(1);
   });
 });
 
@@ -245,7 +257,7 @@ describe('BR-SCAN-01: unfinished scans', () => {
     const state = await unplugged.getState();
     await unplugged.close();
     renameSync(`${disk.root}-gone`, disk.root);
-    expect(state.summary?.totals).toMatchObject({
+    expect(totalsOf(state)).toMatchObject({
       identical: { files: 1 },
       'not-checked': { files: 1 },
       'not-found': { files: 0 },
@@ -320,6 +332,28 @@ describe('drives', () => {
     expect(await paths('not-checked')).toEqual(['DCIM/1.jpg']);
   });
 
+  it('asks Windows again only after a few seconds, or after a failure', async () => {
+    let asked = 0;
+    let fail = true;
+    let now = 0;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const list = cachedDrives(async () => {
+      asked++;
+      if (fail) throw new Error('busy');
+      return drives;
+    }, 3000);
+    await expect(list()).rejects.toThrow('busy');
+    fail = false;
+    await Promise.all([list(), list()]);
+    now = 2000;
+    await list();
+    expect(asked).toBe(2);
+    now = 5001;
+    await list();
+    expect(asked).toBe(3);
+    clock.mockRestore();
+  });
+
   it('lists the real drives of this computer', async () => {
     const real = await listWindowsDrives();
     const system = real.find(({ letter }) => letter === process.env.SystemDrive);
@@ -363,7 +397,7 @@ describe('BR-SCAN-07: each file once', () => {
     await importReport([phoneFile('DCIM/1.jpg', 'beach')]);
     await service.addFolder(disk.root);
     const state = await compareAll();
-    expect(state.summary?.complete).toBe(true);
+    expect(state.summary?.directions[0]?.complete).toBe(true);
     expect((await rows('identical')).rows).toMatchObject([{ copies: 1 }]);
   });
 });
@@ -560,7 +594,7 @@ describe('BR-MATCH-08: probable matches', () => {
 
   it('suggests a smaller copy that kept its capture time, with the reasons', async () => {
     const state = await setUp();
-    expect(state.summary?.totals.probable.files).toBe(1);
+    expect(totalsOf(state)?.probable.files).toBe(1);
     const { details: shown } = await details();
     expect(shown.files).toEqual([
       expect.objectContaining({
@@ -588,7 +622,7 @@ describe('BR-MATCH-08: probable matches', () => {
     await service.open();
     ({ index } = await details());
     expect((await rows('probable')).rows[0]?.note).toMatch(/^You said it is the same/);
-    expect((await service.getState()).summary?.totals.identical.files).toBe(0);
+    expect(totalsOf(await service.getState())?.identical.files).toBe(0);
 
     await service.handle({ type: 'decide', index, suggestion: 0, decision: 'different' });
     expect(await paths('not-found')).toEqual(['DCIM/Camera/20260502_101112.jpg']);
@@ -600,10 +634,13 @@ describe('BR-MATCH-08: probable matches', () => {
     const { index } = await details();
     await service.handle({ type: 'decide', index, suggestion: 0, decision: 'different' });
     expect(await paths('probable')).toEqual([]);
-    disk.write(
+    const changed = disk.write(
       'Shared/IMG-20260502-WA0001.jpg',
       jpeg(tiff('2026:05:02 10:11:12', '345'), 800, 600),
     );
+    // Same size: without another time, a quick rewrite would look unchanged.
+    const later = new Date(Date.now() + 60_000);
+    utimesSync(changed, later, later);
     await compareAll();
     expect(await paths('probable')).toEqual(['DCIM/Camera/20260502_101112.jpg']);
   });
@@ -641,5 +678,195 @@ describe('BR-MATCH-08: probable matches', () => {
     await importReport([phoneFile('DCIM/2.jpg', 'other', { capturedAt: '2026-05-02T10:11:12' })]);
     await compareAll();
     expect(database.needingDetails(database.folders()[0] as Folder)).toHaveLength(0);
+  });
+});
+
+describe('comparing two places', () => {
+  type Direction = 'a' | 'b';
+  const sideRows = async (direction: Direction, group: ResultGroup) => {
+    const options = { direction, group, search: '', sort: 'path', offset: 0, limit: 500 } as const;
+    return (
+      (await service.handle({ type: 'getRows', ...options })) as {
+        rows: { path: string; note: string; index: number }[];
+      }
+    ).rows;
+  };
+  const names = async (direction: Direction, group: ResultGroup) =>
+    (await sideRows(direction, group)).map((row) => row.path.slice(disk.root.length + 1));
+
+  async function twoFolders(kinds: Parameters<Service['handle']>[0] | null = null) {
+    await service.handle({ type: 'setMode', mode: 'folders' });
+    if (kinds) await service.handle(kinds);
+    await service.addFolder(disk.path('A'), 'a');
+    await service.addFolder(disk.path('B'), 'b');
+  }
+
+  it('checks both directions, and keeps the phone mode apart', async () => {
+    disk.write('A/beach.jpg', 'beach');
+    disk.write('A/only on A.jpg', 'sea');
+    disk.write('B/Old/copy of beach.jpg', 'beach');
+    disk.write('B/only on B.jpg', 'mountain');
+    await importReport([phoneFile('DCIM/1.jpg', 'beach')]);
+    await service.addFolder(disk.root);
+    await compareAll();
+
+    await twoFolders();
+    const state = await compareAll();
+    expect(state.mode).toBe('folders');
+    expect(state.summary?.directions.map((d) => [d.direction, d.searched])).toEqual([
+      ['a', [disk.path('B')]],
+      ['b', [disk.path('A')]],
+    ]);
+    expect(await names('a', 'identical')).toEqual(['A\\beach.jpg']);
+    expect(await names('a', 'not-found')).toEqual(['A\\only on A.jpg']);
+    expect(await names('b', 'identical')).toEqual(['B\\Old\\copy of beach.jpg']);
+    expect(await names('b', 'not-found')).toEqual(['B\\only on B.jpg']);
+    const [row] = await sideRows('b', 'identical');
+    const details = (await service.handle({
+      type: 'getDetails',
+      index: row?.index ?? -1,
+    })) as Details;
+    expect(details).toMatchObject({ direction: 'b', files: [{ path: disk.path('A\\beach.jpg') }] });
+    expect(await service.locate(row?.index ?? -1, 0)).toBe(disk.path('A\\beach.jpg'));
+
+    await service.handle({ type: 'setMode', mode: 'phone' });
+    const phone = await service.getState();
+    expect(phone.summary?.directions.map((d) => d.direction)).toEqual(['phone']);
+    expect(phone.folders.map((folder) => [folder.place, folder.path])).toEqual([
+      ['search', disk.root],
+      ['a', disk.path('A')],
+      ['b', disk.path('B')],
+    ]);
+  });
+
+  it('remembers the mode, the sides and the kinds after a restart', async () => {
+    disk.write('A/a.pdf', 'letter');
+    disk.write('B/b.pdf', 'letter');
+    await twoFolders({ type: 'setKinds', kinds: ['documents', 'audio'] });
+    await compareAll();
+    await service.close();
+
+    service = newService();
+    await service.open();
+    const state = await service.getState();
+    expect(state).toMatchObject({ mode: 'folders', kinds: ['audio', 'documents'] });
+    expect(state.summary?.directions[0]?.totals.identical.files).toBe(1);
+  });
+
+  it('BR-SCAN-10: reads only files whose size is on both sides', async () => {
+    disk.write('A/same size.jpg', 'abc');
+    disk.write('A/unique size.jpg', 'abcdefg');
+    disk.write('B/other.jpg', 'xyz');
+    disk.write('B/big.jpg', 'a much longer file');
+    const reading: number[] = [];
+    onProgress = ({ progress }) => {
+      if (progress?.phase === 'reading') reading.push(progress.filesTotal);
+    };
+    await twoFolders();
+    await compareAll();
+    expect(reading[0]).toBe(2);
+    expect(await names('a', 'not-found')).toEqual(['A\\same size.jpg', 'A\\unique size.jpg']);
+  });
+
+  it('BR-MATCH-12: checks only the chosen kinds, but finds copies of any kind', async () => {
+    disk.write('A/Taxes.pdf', 'taxes');
+    disk.write('A/clip.mp4', 'video');
+    disk.write('B/Taxes.bak', 'taxes');
+    await twoFolders({ type: 'setKinds', kinds: ['documents'] });
+    const state = await compareAll();
+    expect(await names('a', 'identical')).toEqual(['A\\Taxes.pdf']);
+    expect(state.summary?.directions.map((d) => d.totals['not-found'].files)).toEqual([0, 0]);
+    expect(state.summary?.directions[1]?.totals.identical.files).toBe(0);
+  });
+
+  it('BR-MATCH-11: a folder of the other side is left out, and a file is never its own copy', async () => {
+    disk.write('A/photo.jpg', 'photo');
+    disk.write('A/Backup/photo.jpg', 'photo');
+    disk.write('A/Backup/only in backup.jpg', 'old');
+    await service.handle({ type: 'setMode', mode: 'folders' });
+    await service.addFolder(disk.path('A'), 'a');
+    await service.addFolder(disk.path('A/Backup'), 'b');
+    await expect(service.addFolder(disk.path('A/Backup'), 'a')).rejects.toThrow(/already included/);
+    await expect(service.addFolder(disk.path('A'), 'b')).rejects.toThrow(/both sides/);
+    // The first update is the counter itself, which then keeps counting.
+    let listing: { files: number } | undefined;
+    onProgress = ({ progress }) => {
+      if (progress?.phase === 'listing') listing ??= progress;
+    };
+    const state = await compareAll();
+    expect(listing?.files).toBe(3);
+    expect(state.folders.find((folder) => folder.place === 'a')?.leftOut).toEqual([
+      disk.path('A\\Backup'),
+    ]);
+    expect(await names('a', 'identical')).toEqual(['A\\photo.jpg']);
+    expect(await names('b', 'identical')).toEqual(['A\\Backup\\photo.jpg']);
+    expect(await names('b', 'not-found')).toEqual(['A\\Backup\\only in backup.jpg']);
+
+    // Searching A again keeps what is known about the left-out folder.
+    await compareAll();
+    expect(await names('b', 'identical')).toEqual(['A\\Backup\\photo.jpg']);
+  });
+
+  it('BR-MATCH-08: suggests a smaller version on the other side, and remembers the answer', async () => {
+    disk.write('A/20260502_101112.jpg', jpeg(tiff('2026:05:02 10:11:12', '345'), 4000, 3000));
+    disk.write('B/IMG-WA0001.jpg', jpeg(tiff('2026:05:02 10:11:12', '345'), 1600, 1200));
+    await twoFolders();
+    const state = await compareAll();
+    expect(state.summary?.directions.map((d) => d.totals.probable.files)).toEqual([1, 1]);
+    const [row] = await sideRows('a', 'probable');
+    const index = row?.index ?? -1;
+    const details = (await service.handle({ type: 'getDetails', index })) as Details;
+    expect(details).toMatchObject({
+      facts: { capturedAt: '2026-05-02T10:11:12.345', width: 4000, height: 3000 },
+      files: [
+        {
+          path: disk.path('B\\IMG-WA0001.jpg'),
+          probable: { clues: expect.arrayContaining(['capture-time', 'proportions']) },
+        },
+      ],
+    });
+    await service.handle({ type: 'decide', index, suggestion: 0, decision: 'different' });
+    expect(
+      (await service.getState()).summary?.directions.map((d) => d.totals.probable.files),
+    ).toEqual([0, 1]);
+  });
+
+  it('saves both directions in one table', async () => {
+    disk.write('A/a.jpg', 'same');
+    disk.write('B/b.jpg', 'same');
+    disk.write('B/c.jpg', 'other');
+    await twoFolders();
+    await compareAll();
+    const path = data.path('results.csv');
+    await service.exportResults('csv', path, 'en-US');
+    const lines = readFileSync(path, 'utf8').replace('\uFEFF', '').trim().split('\r\n');
+    expect(lines.map((line) => line.split(',').slice(0, 2).join(','))).toEqual([
+      'Side,File',
+      `A,${disk.path('A\\a.jpg')}`,
+      `B,${disk.path('B\\b.jpg')}`,
+      `B,${disk.path('B\\c.jpg')}`,
+    ]);
+    await expect(service.exportResults('phone', path, 'en-US')).rejects.toThrow(/phone/);
+  });
+
+  it('BR-MATCH-04: uses the last search of a missing drive, and never says "not found" without one', async () => {
+    disk.write('A/a.jpg', 'beach');
+    disk.write('A/b.jpg', 'sea');
+    disk.write('B/a copy.jpg', 'beach');
+    disk.write('C/other.jpg', 'x');
+    await twoFolders();
+    await compareAll();
+    await service.addFolder(disk.path('C'), 'b');
+    drives = [];
+    const state = await compareAll();
+    expect(state.summary?.directions[0]?.complete).toBe(false);
+    expect(await names('a', 'identical')).toEqual(['A\\a.jpg']);
+    expect(await names('a', 'not-checked')).toEqual(['A\\b.jpg']);
+  });
+
+  it('needs a folder on each side', async () => {
+    await service.handle({ type: 'setMode', mode: 'folders' });
+    await service.addFolder(disk.root, 'a');
+    await expect(service.handle({ type: 'start', fromScratch: false })).rejects.toThrow(/side B/);
   });
 });

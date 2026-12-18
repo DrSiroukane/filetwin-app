@@ -1,4 +1,5 @@
 import type { LocatedFile, Match } from '@filetwin/core';
+import type { Mode } from '../shared/api';
 import { explain, explainClues } from '../shared/reasons';
 
 const LABELS = {
@@ -26,25 +27,42 @@ export const separatorFor = (locale: string): Separator =>
 
 export type Separator = ',' | ';';
 
-/** A table for spreadsheets, with one line per phone file. */
-export function toCsv(matches: Match<LocatedFile>[], separator: Separator): string {
-  const rows = matches.map((match) => [
-    match.file.path,
-    match.file.size,
-    match.file.modifiedAt ?? '',
-    LABELS[match.result],
-    match.result === 'not-checked'
-      ? explain(match.doubt)
-      : match.result === 'probable'
-        ? explainClues(match.suggestions[0]?.clues ?? [])
-        : '',
-    match.result === 'identical'
-      ? match.copies.map((copy) => copy.path).join(' | ')
-      : match.result === 'probable'
-        ? match.suggestions.map(({ file }) => file.path).join(' | ')
-        : '',
-  ]);
-  const header = ['Phone file', 'Size in bytes', 'Modified', 'Result', 'Reason', 'Copies'];
+/** The files of one direction. A side is named only when two places are compared. */
+export interface CsvPart {
+  side?: 'A' | 'B';
+  matches: Match<LocatedFile>[];
+}
+
+/** A table for spreadsheets, with one line per phone file, or per checked file of each side. */
+export function toCsv(parts: CsvPart[], separator: Separator, mode: Mode = 'phone'): string {
+  const sides = mode === 'folders';
+  const rows = parts.flatMap(({ side, matches }) =>
+    matches.map((match) => [
+      ...(sides ? [side ?? ''] : []),
+      match.file.path,
+      match.file.size,
+      match.file.modifiedAt ?? '',
+      LABELS[match.result],
+      match.result === 'not-checked'
+        ? explain(match.doubt, mode)
+        : match.result === 'probable'
+          ? explainClues(match.suggestions[0]?.clues ?? [])
+          : '',
+      match.result === 'identical'
+        ? match.copies.map((copy) => copy.path).join(' | ')
+        : match.result === 'probable'
+          ? match.suggestions.map(({ file }) => file.path).join(' | ')
+          : '',
+    ]),
+  );
+  const header = [
+    ...(sides ? ['Side', 'File'] : ['Phone file']),
+    'Size in bytes',
+    'Modified',
+    'Result',
+    'Reason',
+    'Copies',
+  ];
   // Excel needs the mark at the start to read accents and Arabic correctly.
   return `\uFEFF${[header, ...rows].map((row) => row.map(cell).join(separator)).join('\r\n')}\r\n`;
 }

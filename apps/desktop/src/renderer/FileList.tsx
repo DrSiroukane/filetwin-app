@@ -1,12 +1,13 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ResultGroup, Row } from '../shared/api';
+import type { Direction, ResultGroup, Row } from '../shared/api';
 import { formatBytes } from './text';
 
 const PAGE = 200;
 const ROW_HEIGHT = 56;
 
 interface Query {
+  direction: Direction;
   group: ResultGroup;
   search: string;
   sort: 'path' | 'size' | 'date';
@@ -24,14 +25,21 @@ export function FileList({ query, selected, onSelect }: FileListProps) {
   const requested = useRef(new Set<number>());
   const [total, setTotal] = useState<number | null>(null);
   const [rows, setRows] = useState<ReadonlyMap<number, Row>>(new Map());
-  const { group, search, sort } = query;
+  const { direction, group, search, sort } = query;
 
   const load = useCallback(
     async (page: number) => {
       if (requested.current.has(page)) return;
       requested.current.add(page);
       const offset = page * PAGE;
-      const result = await window.filetwin.getRows({ group, search, sort, offset, limit: PAGE });
+      const result = await window.filetwin.getRows({
+        direction,
+        group,
+        search,
+        sort,
+        offset,
+        limit: PAGE,
+      });
       setTotal(result.total);
       setRows((current) => {
         const next = new Map(current);
@@ -41,7 +49,7 @@ export function FileList({ query, selected, onSelect }: FileListProps) {
         return next;
       });
     },
-    [group, search, sort],
+    [direction, group, search, sort],
   );
 
   const virtual = useVirtualizer({

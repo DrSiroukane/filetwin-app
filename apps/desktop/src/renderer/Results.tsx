@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
 import {
+  type Direction,
+  type DirectionSummary,
+  type Mode,
   type Progress,
   RESULT_GROUPS,
   type ResultGroup,
@@ -27,7 +30,15 @@ const EXPLANATIONS: Record<ResultGroup, string> = {
   'not-checked': "FileTwin can't tell if these files are on the computer. Select one to see why.",
 };
 
-function Running({ progress, run }: { progress: Progress; run: Run }) {
+const FOLDER_EXPLANATIONS: Partial<Record<ResultGroup, string>> = {
+  'not-checked': "FileTwin can't tell if these files are on the other side. Select one to see why.",
+};
+
+/** "A" for side A's files. */
+const sideName = (direction: Direction) => direction.toUpperCase();
+const otherName = (direction: Direction) => (direction === 'a' ? 'B' : 'A');
+
+function Running({ progress, mode, run }: { progress: Progress; mode: Mode; run: Run }) {
   const { phase, files, filesTotal, bytes, bytesTotal } = progress;
   return (
     <div className="centered">
@@ -60,7 +71,11 @@ function Running({ progress, run }: { progress: Progress; run: Run }) {
             {formatCount(files)} of {formatFiles(filesTotal)}, {formatBytes(bytes)} of{' '}
             {formatBytes(bytesTotal)}
           </p>
-          <p className="muted">Only files with the same size as a phone file are read.</p>
+          <p className="muted">
+            {mode === 'phone'
+              ? 'Only files with the same size as a phone file are read.'
+              : 'Only files whose size is on both sides are read.'}
+          </p>
         </>
       )}
       <button type="button" className="secondary" onClick={() => run(() => window.filetwin.stop())}>
@@ -89,7 +104,54 @@ function Problems({ problems }: { problems: State['problems'] }) {
   );
 }
 
+/** Says plainly that every file has a copy, without suggesting to delete anything (BR-SAFE-02). */
+function AllFound({ part }: { part: DirectionSummary }) {
+  const { totals, direction } = part;
+  const others = totals['not-found'].files + totals.probable.files + totals['not-checked'].files;
+  if (others > 0 || totals.identical.files === 0) return null;
+  return (
+    <p className="success" role="status">
+      {direction === 'phone'
+        ? 'Every phone file has an identical copy in the folders you searched.'
+        : `Every checked file from side ${sideName(direction)} has an identical copy on side ${otherName(direction)}.`}
+    </p>
+  );
+}
+
+function Directions({
+  summary,
+  direction,
+  onChange,
+}: {
+  summary: Summary;
+  direction: Direction;
+  onChange: (direction: Direction) => void;
+}) {
+  return (
+    <div className="directions" role="tablist" aria-label="Whose files">
+      {summary.directions.map((part) => (
+        <button
+          key={part.direction}
+          type="button"
+          role="tab"
+          aria-selected={part.direction === direction}
+          onClick={() => onChange(part.direction)}
+        >
+          Files from side {sideName(part.direction)}
+          <span className="muted">
+            {' '}
+            · {formatCount(part.totals['not-found'].files)} not on side {otherName(part.direction)}
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function Comparison({ summary, state, run }: { summary: Summary; state: State; run: Run }) {
+  const [direction, setDirection] = useState<Direction>(
+    summary.directions[0]?.direction ?? 'phone',
+  );
   const [group, setGroup] = useState<ResultGroup>('not-found');
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<'path' | 'size' | 'date'>('path');
@@ -99,14 +161,30 @@ function Comparison({ summary, state, run }: { summary: Summary; state: State; r
   const exportAs = (kind: 'phone' | 'csv') => () =>
     run(async () => setSaved({ kind, path: await window.filetwin.exportResults(kind) }));
 
+  const part =
+    summary.directions.find((candidate) => candidate.direction === direction) ??
+    summary.directions[0];
+  if (!part) return null;
+  const folders = state.mode === 'folders';
   return (
     <>
-      {!summary.complete && (
+      {summary.directions.length > 1 && (
+        <Directions
+          summary={summary}
+          direction={part.direction}
+          onChange={(next) => {
+            setDirection(next);
+            setSelected(null);
+          }}
+        />
+      )}
+      {!part.complete && (
         <p className="notice">
           Some folders were not searched completely, so files without a copy are listed under "Not
           checked".
         </p>
       )}
+      <AllFound part={part} />
       <Problems problems={state.problems} />
       <div className="tabs" role="tablist" aria-label="Results">
         {RESULT_GROUPS.map((name) => (
@@ -122,16 +200,14 @@ function Comparison({ summary, state, run }: { summary: Summary; state: State; r
             }}
           >
             <span>{LABELS[name]}</span>
-            <strong>{formatCount(summary.totals[name].files)}</strong>
-            <span className="muted">{formatBytes(summary.totals[name].bytes)}</span>
+            <strong>{formatCount(part.totals[name].files)}</strong>
+            <span className="muted">{formatBytes(part.totals[name].bytes)}</span>
           </button>
         ))}
       </div>
       <div id="files" role="tabpanel" aria-label={LABELS[group]} className="panel">
-        <p className="muted">{EXPLANATIONS[group]}</p>
-        {group === 'not-found' && (
-          <p className="muted">Searched: {state.folders.map((folder) => folder.path).join(', ')}</p>
-        )}
+        <p className="muted">{(folders && FOLDER_EXPLANATIONS[group]) || EXPLANATIONS[group]}</p>
+        {group === 'not-found' && <p className="muted">Searched: {part.searched.join(', ')}</p>}
         <div className="toolbar">
           <input
             type="search"
@@ -149,9 +225,11 @@ function Comparison({ summary, state, run }: { summary: Summary; state: State; r
             </select>
           </label>
           <span className="spacer" />
-          <button type="button" className="secondary" onClick={exportAs('phone')}>
-            Save for phone
-          </button>
+          {!folders && (
+            <button type="button" className="secondary" onClick={exportAs('phone')}>
+              Save for phone
+            </button>
+          )}
           <button type="button" className="secondary" onClick={exportAs('csv')}>
             Save as table
           </button>
@@ -164,8 +242,8 @@ function Comparison({ summary, state, run }: { summary: Summary; state: State; r
         )}
         <div className="split">
           <FileList
-            key={`${group} ${sort} ${search} ${summary.revision}`}
-            query={{ group, search, sort }}
+            key={`${part.direction} ${group} ${sort} ${search} ${summary.revision}`}
+            query={{ direction: part.direction, group, search, sort }}
             selected={selected}
             onSelect={setSelected}
           />
@@ -192,19 +270,32 @@ export function Results({ state, run }: { state: State; run: Run }) {
     if (comparedAt) setVersion(comparedAt);
   }, [comparedAt]);
 
-  let content = (
-    <div className="centered muted">
-      <h2>Which phone files are already on this computer?</h2>
-      <p>
-        {!report
-          ? 'Start by opening a report from your phone.'
-          : folders.length === 0
-            ? 'Now choose where to search for copies.'
-            : 'Ready. Press Compare.'}
-      </p>
-    </div>
-  );
-  if (progress) content = <Running progress={progress} run={run} />;
+  const has = (place: string) => folders.some((folder) => folder.place === place);
+  let content =
+    state.mode === 'phone' ? (
+      <div className="centered muted">
+        <h2>Which phone files are already on this computer?</h2>
+        <p>
+          {!report
+            ? 'Start by opening a report from your phone.'
+            : !has('search')
+              ? 'Now choose where to search for copies.'
+              : 'Ready. Press Compare.'}
+        </p>
+      </div>
+    ) : (
+      <div className="centered muted">
+        <h2>Which files of one place are already in the other?</h2>
+        <p>
+          {!has('a')
+            ? 'Start by choosing a folder or drive for side A.'
+            : !has('b')
+              ? 'Now choose a folder or drive for side B.'
+              : 'Ready. Choose the kinds of files, then press Compare.'}
+        </p>
+      </div>
+    );
+  if (progress) content = <Running progress={progress} mode={state.mode} run={run} />;
   else if (summary) {
     content = <Comparison key={version} summary={summary} state={state} run={run} />;
   }

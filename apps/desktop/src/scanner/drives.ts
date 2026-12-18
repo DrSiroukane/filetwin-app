@@ -45,3 +45,23 @@ export const listWindowsDrives: ListDrives = async () => {
       fileSystem: row.FileSystem ?? '',
     }));
 };
+
+/**
+ * Asking Windows for its drives takes over a second, and one search asks several times. The answer
+ * is reused for a few seconds. A drive unplugged meanwhile is still noticed, because its files can
+ * no longer be opened.
+ */
+export function cachedDrives(list: ListDrives, lifetime = 3000): ListDrives {
+  let cached: { at: number; drives: Promise<Drive[]> } | null = null;
+  return () => {
+    if (!cached || Date.now() - cached.at > lifetime) {
+      const drives = list();
+      const entry = { at: Date.now(), drives };
+      cached = entry;
+      drives.catch(() => {
+        if (cached === entry) cached = null;
+      });
+    }
+    return cached.drives;
+  };
+}

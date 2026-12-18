@@ -76,7 +76,7 @@ test('the page is isolated from the computer', async () => {
       typeof require,
       Object.keys(window.filetwin).length,
     ]),
-  ).toEqual(['undefined', 'undefined', 13]);
+  ).toEqual(['undefined', 'undefined', 15]);
   // BR-PRIV-01
   const answer = await page.evaluate(() =>
     fetch('https://example.com').then(
@@ -221,4 +221,94 @@ test('remembers everything after a restart', async () => {
   await launch();
   await expect(page.getByText('Test phone')).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Identical' })).toContainText('41');
+});
+
+test('compares two folders in both directions, with the chosen kinds', async () => {
+  disk.write('Side A/Taxes 2026.pdf', 'taxes');
+  disk.write('Side A/only here.jpg', 'lonely');
+  disk.write('Side A/holiday.jpg', jpeg(tiff('2026:07:01 18:00:00', '120'), 4000, 3000));
+  disk.write('Side B/Taxes.bak', 'taxes');
+  disk.write('Side B/song.mp3', 'la la');
+  disk.write('Side B/IMG-WA0009.jpg', jpeg(tiff('2026:07:01 18:00:00', '120'), 1600, 1200));
+
+  await page.getByRole('button', { name: 'Two folders' }).click();
+  await expect(page.getByText('Start by choosing a folder or drive for side A.')).toBeVisible();
+  for (const [side, folder] of [
+    ['1. Side A', 'Side A'],
+    ['2. Side B', 'Side B'],
+  ] as const) {
+    await choose(disk.path(folder));
+    await page
+      .getByRole('region', { name: side })
+      .getByRole('button', { name: 'Add folder or drive' })
+      .click();
+    await expect(page.getByText(disk.path(folder), { exact: true })).toBeVisible();
+  }
+  await expect(page.getByRole('checkbox', { name: 'Images' })).toBeChecked();
+  await page.getByRole('checkbox', { name: 'Documents' }).click();
+  await expect(page.getByRole('checkbox', { name: 'Documents' })).toBeChecked();
+
+  await page.getByRole('button', { name: 'Compare', exact: true }).click();
+  await expect(page.getByRole('tab', { name: /Files from side A/ })).toBeVisible();
+  // A's files: the document has a copy with another extension, the photo a smaller version.
+  await expect(page.getByRole('tab', { name: 'Identical' })).toContainText('1');
+  await expect(page.getByRole('tab', { name: 'Probably the same' })).toContainText('1');
+  await expect(page.getByRole('tab', { name: 'Not found' })).toContainText('1');
+  await expect(page.getByText(`Searched: ${disk.path('Side B')}`)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Save for phone' })).toBeHidden();
+  await picture('6-two-folders');
+
+  await page.getByRole('tab', { name: 'Probably the same' }).click();
+  await page.getByRole('button', { name: /holiday\.jpg/ }).click();
+  const details = page.getByRole('region', { name: 'File details' });
+  await expect(details.getByRole('columnheader', { name: 'Side B' })).toBeVisible();
+  await details.getByRole('button', { name: 'Not the same' }).click();
+  await expect(page.getByRole('tab', { name: 'Not found' })).toContainText('2');
+
+  // B's files: only the photo is a checked kind.
+  await page.getByRole('tab', { name: /Files from side B/ }).click();
+  await expect(page.getByRole('tab', { name: 'Probably the same' })).toContainText('1');
+  await expect(page.getByRole('tab', { name: 'Identical' })).toContainText('0');
+
+  const path = data.path('two folders.csv');
+  await choose(path);
+  await page.getByRole('button', { name: 'Save as table' }).click();
+  await expect(page.getByRole('status')).toContainText(path);
+  // trim() also removes the mark that tells Excel the text is UTF-8.
+  const lines = readFileSync(path, 'utf8').trim().split('\r\n');
+  expect(lines.map((line) => line.split(',')[0])).toEqual(['Side', 'A', 'A', 'A', 'B']);
+  expect(await page.locator('body').innerText()).not.toMatch(/safe to|can (now )?(be )?delete/i);
+});
+
+test('remembers both modes after a restart', async () => {
+  await app.close();
+  await launch();
+  await expect(page.getByRole('button', { name: 'Two folders' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page.getByRole('checkbox', { name: 'Documents' })).toBeChecked();
+  await expect(page.getByRole('tab', { name: 'Not found' })).toContainText('2');
+
+  await page.getByRole('button', { name: 'Phone and computer' }).click();
+  await expect(page.getByText('Test phone')).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Identical' })).toContainText('41', {
+    timeout: 60_000,
+  });
+});
+
+test('BR-SAFE-02: says plainly when every file has a copy, without suggesting to delete', async () => {
+  disk.write('Side C/taxes copy.pdf', 'taxes');
+  await page.getByRole('button', { name: 'Two folders' }).click();
+  await page.getByRole('button', { name: `Remove ${disk.path('Side A')}` }).click();
+  await choose(disk.path('Side C'));
+  await page
+    .getByRole('region', { name: '1. Side A' })
+    .getByRole('button', { name: 'Add folder or drive' })
+    .click();
+  await page.getByRole('button', { name: 'Compare', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText(
+    'Every checked file from side A has an identical copy on side B.',
+  );
+  expect(await page.locator('body').innerText()).not.toMatch(/safe to|can (now )?(be )?delete/i);
 });

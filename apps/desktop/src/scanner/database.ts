@@ -1,5 +1,6 @@
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import type { Decision, MediaDetails, UnreadReason } from '@filetwin/core';
+import type { Place } from '../shared/api';
 import type { Drive } from './drives';
 import type { ListedFile } from './files';
 import { MEDIA_EXTENSIONS } from './media-details';
@@ -7,6 +8,7 @@ import { MEDIA_EXTENSIONS } from './media-details';
 /** A folder the user chose. Its path has no drive letter, because that can change. */
 export interface Folder {
   id: number;
+  place: Place;
   driveId: string;
   /** Such as "\\" or "\\Photos". */
   path: string;
@@ -101,6 +103,18 @@ const MIGRATIONS = [
     modified INTEGER NOT NULL, decision TEXT NOT NULL CHECK (decision IN ('same', 'different')),
     PRIMARY KEY (phone_file, drive_id, path)
   ) STRICT`,
+  // Version 3: folders belong to a place, and settings are remembered.
+  `CREATE TABLE folder_new (
+    id INTEGER PRIMARY KEY, place TEXT NOT NULL CHECK (place IN ('search', 'a', 'b')),
+    drive_id TEXT NOT NULL, path TEXT NOT NULL, drive_label TEXT NOT NULL,
+    last_letter TEXT NOT NULL, scanned_at INTEGER, complete INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (place, drive_id, path)
+  ) STRICT;
+  INSERT INTO folder_new
+    SELECT id, 'search', drive_id, path, drive_label, last_letter, scanned_at, complete FROM folder;
+  DROP TABLE folder;
+  ALTER TABLE folder_new RENAME TO folder;
+  CREATE TABLE setting (name TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT`,
 ];
 
 /** Everything below a folder sorts between "folder\" and "folder]", as "]" follows "\". */
@@ -157,9 +171,11 @@ export class Database {
     }
   }
 
-  folders(): Folder[] {
+  /** The folders of these places, or of all of them. */
+  folders(places?: readonly Place[]): Folder[] {
     const rows = this.db.prepare('SELECT * FROM folder ORDER BY id').all() as unknown as {
       id: number;
+      place: Place;
       drive_id: string;
       path: string;
       drive_label: string;
@@ -167,24 +183,40 @@ export class Database {
       scanned_at: number | null;
       complete: number;
     }[];
-    return rows.map((row) => ({
-      id: row.id,
-      driveId: row.drive_id,
-      path: row.path,
-      driveLabel: row.drive_label,
-      lastLetter: row.last_letter,
-      scannedAt: row.scanned_at,
-      complete: row.complete === 1,
-    }));
+    return rows
+      .filter((row) => !places || places.includes(row.place))
+      .map((row) => ({
+        id: row.id,
+        place: row.place,
+        driveId: row.drive_id,
+        path: row.path,
+        driveLabel: row.drive_label,
+        lastLetter: row.last_letter,
+        scannedAt: row.scanned_at,
+        complete: row.complete === 1,
+      }));
   }
 
-  addFolder(drive: Drive, path: string) {
+  addFolder(place: Place, drive: Drive, path: string) {
     this.db
       .prepare(
-        `INSERT INTO folder (drive_id, path, drive_label, last_letter) VALUES (?, ?, ?, ?)
+        `INSERT INTO folder (place, drive_id, path, drive_label, last_letter) VALUES (?, ?, ?, ?, ?)
           ON CONFLICT DO NOTHING`,
       )
-      .run(drive.id, path, drive.label, drive.letter);
+      .run(place, drive.id, path, drive.label, drive.letter);
+  }
+
+  setting(name: string): string | undefined {
+    const row = this.db.prepare('SELECT value FROM setting WHERE name = ?').get(name) as
+      | { value: string }
+      | undefined;
+    return row?.value;
+  }
+
+  saveSetting(name: string, value: string) {
+    this.db
+      .prepare('INSERT INTO setting VALUES (?, ?) ON CONFLICT DO UPDATE SET value = excluded.value')
+      .run(name, value);
   }
 
   removeFolder(id: number) {
@@ -212,11 +244,17 @@ export class Database {
     });
   }
 
-  /** Forgets files that were not found again. Only right after the whole folder was listed. */
-  removeUnseen(folder: Folder, seenAt: number) {
+  /**
+   * Forgets files that were not found again. Only right after the whole folder was listed, except
+   * the folders inside it that were left out.
+   */
+  removeUnseen(folder: Folder, seenAt: number, leftOut: readonly string[] = []) {
+    const kept = leftOut.map(() => 'AND NOT (path >= ? AND path < ?)').join(' ');
     this.db
-      .prepare('DELETE FROM file WHERE drive_id = ? AND path >= ? AND path < ? AND seen_at <> ?')
-      .run(folder.driveId, ...below(folder.path), seenAt);
+      .prepare(
+        `DELETE FROM file WHERE drive_id = ? AND path >= ? AND path < ? AND seen_at <> ? ${kept}`,
+      )
+      .run(folder.driveId, ...below(folder.path), seenAt, ...leftOut.flatMap(below));
   }
 
   forgetHashes() {
@@ -231,15 +269,32 @@ export class Database {
     });
   }
 
-  /** Files in a folder with a wanted size, in the order they are on the disk's tree. */
-  candidates(folder: Folder, onlyUnhashed = false): StoredFile[] {
+  /**
+   * Files in a folder with a wanted size, in the order they are on the disk's tree. Files in a
+   * left-out folder are not included.
+   */
+  candidates(folder: Folder, onlyUnhashed = false, leftOut: readonly string[] = []): StoredFile[] {
     return this.files(
       `SELECT file.* FROM temp.wanted CROSS JOIN file USING (size)
         WHERE drive_id = ? AND path >= ? AND path < ?
           ${onlyUnhashed ? "AND hash IS NULL AND unread IS NOT 'cloud-only'" : ''}
+          ${leftOut.map(() => 'AND NOT (path >= ? AND path < ?)').join(' ')}
         ORDER BY path`,
       folder.driveId,
       ...below(folder.path),
+      ...leftOut.flatMap(below),
+    );
+  }
+
+  /** Every file in a folder, except those in a left-out folder. */
+  filesIn(folder: Folder, leftOut: readonly string[] = []): StoredFile[] {
+    return this.files(
+      `SELECT * FROM file WHERE drive_id = ? AND path >= ? AND path < ?
+          ${leftOut.map(() => 'AND NOT (path >= ? AND path < ?)').join(' ')}
+        ORDER BY path`,
+      folder.driveId,
+      ...below(folder.path),
+      ...leftOut.flatMap(below),
     );
   }
 
@@ -254,7 +309,7 @@ export class Database {
     );
   }
 
-  saveDetails({ driveId, path }: StoredFile, details: MediaDetails) {
+  saveDetails({ driveId, path }: Pick<StoredFile, 'driveId' | 'path'>, details: MediaDetails) {
     this.db
       .prepare(
         `UPDATE file SET details_read = 1, captured_at = ?, recorded_at = ?, width = ?, height = ?,

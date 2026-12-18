@@ -1,8 +1,21 @@
 // What the window can ask for, and what it gets back. Everything else is refused.
+import { FILE_KINDS, type FileKind } from '@filetwin/core';
 import { z } from 'zod';
 
 export const RESULT_GROUPS = ['not-found', 'probable', 'identical', 'not-checked'] as const;
 export type ResultGroup = (typeof RESULT_GROUPS)[number];
+
+/** Phone and computer, or two places on the computer. */
+export const MODES = ['phone', 'folders'] as const;
+export type Mode = (typeof MODES)[number];
+
+/** Where a folder is used: the phone mode's search, or side A or B. */
+export const PLACES = ['search', 'a', 'b'] as const;
+export type Place = (typeof PLACES)[number];
+
+/** Whose files a list shows: the phone's, side A's or side B's. */
+export const DIRECTIONS = ['phone', 'a', 'b'] as const;
+export type Direction = (typeof DIRECTIONS)[number];
 
 /** Requests answered by the scanner process, with their arguments. */
 export const requestSchema = z.discriminatedUnion('type', [
@@ -10,8 +23,14 @@ export const requestSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('removeFolder'), id: z.int() }),
   z.object({ type: z.literal('start'), fromScratch: z.boolean() }),
   z.object({ type: z.literal('stop') }),
+  z.object({ type: z.literal('setMode'), mode: z.enum(MODES) }),
+  z.object({
+    type: z.literal('setKinds'),
+    kinds: z.array(z.enum(FILE_KINDS)).min(1).max(FILE_KINDS.length),
+  }),
   z.object({
     type: z.literal('getRows'),
+    direction: z.enum(DIRECTIONS),
     group: z.enum(RESULT_GROUPS),
     search: z.string().max(500),
     sort: z.enum(['path', 'size', 'date']),
@@ -41,12 +60,15 @@ export interface PhoneReport {
 
 export interface FolderState {
   id: number;
+  place: Place;
   /** The full path with the current letter, or the last known one. */
   path: string;
   drive: string;
   connected: boolean;
   scannedAt: number | null;
   complete: boolean;
+  /** Folders inside this one that are on the other side, so they are left out of this one. */
+  leftOut: string[];
 }
 
 export interface Progress {
@@ -59,16 +81,30 @@ export interface Progress {
   bytesTotal: number;
 }
 
+export type Totals = Record<ResultGroup, { files: number; bytes: number }>;
+
+/** The results for one direction: the phone's files, or one side's. */
+export interface DirectionSummary {
+  direction: Direction;
+  totals: Totals;
+  /** True if every folder searched for copies was listed completely. */
+  complete: boolean;
+  /** The folders searched for copies. */
+  searched: string[];
+}
+
 export interface Summary {
   comparedAt: number;
   /** Changes whenever the results change, including after an answer. */
   revision: number;
-  totals: Record<ResultGroup, { files: number; bytes: number }>;
-  /** True if every chosen folder was listed completely. */
-  complete: boolean;
+  /** One for the phone, or two for two places: A's files, then B's. */
+  directions: DirectionSummary[];
 }
 
 export interface State {
+  mode: Mode;
+  /** The kinds of files checked when comparing two places. */
+  kinds: FileKind[];
   report: PhoneReport | null;
   folders: FolderState[];
   progress: Progress | null;
@@ -106,6 +142,7 @@ export interface FileFacts {
 }
 
 export interface Details {
+  direction: Direction;
   path: string;
   size: number;
   modifiedAt: string | undefined;
@@ -132,7 +169,10 @@ export interface Api {
   /** Opens a file dialog. Returns an error message, or null. */
   chooseReport(): Promise<string | null>;
   openDroppedReport(file: File): Promise<string | null>;
-  chooseFolder(): Promise<string | null>;
+  /** Opens a folder dialog and adds the folder to a place. Returns an error message, or null. */
+  chooseFolder(place: Place): Promise<string | null>;
+  setMode(mode: Mode): Promise<void>;
+  setKinds(kinds: FileKind[]): Promise<void>;
   removeFolder(id: number): Promise<void>;
   start(fromScratch: boolean): Promise<void>;
   stop(): Promise<void>;

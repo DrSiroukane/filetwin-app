@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell } from 'electron';
 import { z } from 'zod';
-import { requestSchema } from '../shared/api';
+import { PLACES, requestSchema } from '../shared/api';
 import { ScannerProcess } from './scanner';
 
 const developmentUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL;
@@ -54,13 +54,17 @@ handle('openReport', (value) => {
   return errorOf(() => scanner.send({ type: 'importReport', path }));
 });
 
-handle('chooseFolder', async () => {
+handle('chooseFolder', async (value) => {
+  const place = z.enum(PLACES).parse(value);
   const { filePaths } = await dialog.showOpenDialog(parent(), {
-    title: 'Choose a folder or drive to search',
+    title:
+      place === 'search'
+        ? 'Choose a folder or drive to search'
+        : `Choose a folder or drive for side ${place.toUpperCase()}`,
     properties: ['openDirectory'],
   });
   const [path] = filePaths;
-  return path ? errorOf(() => scanner.send({ type: 'addFolder', path })) : null;
+  return path ? errorOf(() => scanner.send({ type: 'addFolder', path, place })) : null;
 });
 
 const position = z.int().nonnegative();

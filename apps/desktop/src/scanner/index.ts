@@ -1,7 +1,7 @@
 // Runs in its own process, so that reading files never slows the window down.
 import { mkdirSync } from 'node:fs';
 import type { Command, CommandMessage, ScannerMessage } from '../shared/messages';
-import { listWindowsDrives } from './drives';
+import { cachedDrives, listWindowsDrives } from './drives';
 import { Service } from './service';
 
 const [dataFolder, appVersion] = process.argv.slice(2) as [string, string];
@@ -11,7 +11,7 @@ mkdirSync(dataFolder, { recursive: true });
 const service = new Service({
   dataFolder,
   appVersion,
-  listDrives: listWindowsDrives,
+  listDrives: cachedDrives(listWindowsDrives),
   onChange: (change) => send({ change }),
 });
 const opened = service.open();
@@ -21,7 +21,7 @@ function run(command: Command): Promise<unknown> {
     case 'importReport':
       return service.importReport(command.path);
     case 'addFolder':
-      return service.addFolder(command.path);
+      return service.addFolder(command.path, command.place);
     case 'locate':
       return service.locate(command.index, command.copy);
     case 'exportResults':

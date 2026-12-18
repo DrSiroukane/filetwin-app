@@ -15,8 +15,16 @@ const ratio = ({ width, height }: FileFacts) =>
   width && height ? `${width} × ${height}` : undefined;
 const seconds = (ms?: number) => (ms ? `${(ms / 1000).toFixed(1)} s` : undefined);
 
-/** The phone file and a probable match side by side. Differences are marked. */
-function Comparison({ phone, computer }: { phone: FileFacts; computer: FileFacts }) {
+/** The file and a probable match side by side. Differences are marked. */
+function Comparison({
+  phone,
+  computer,
+  labels,
+}: {
+  phone: FileFacts;
+  computer: FileFacts;
+  labels: [string, string];
+}) {
   const rows: [string, string | undefined, string | undefined][] = [
     ['Size', formatBytes(phone.size), formatBytes(computer.size)],
     [
@@ -37,8 +45,8 @@ function Comparison({ phone, computer }: { phone: FileFacts; computer: FileFacts
       <thead>
         <tr>
           <th scope="col" />
-          <th scope="col">Phone</th>
-          <th scope="col">This file</th>
+          <th scope="col">{labels[0]}</th>
+          <th scope="col">{labels[1]}</th>
         </tr>
       </thead>
       <tbody>
@@ -70,7 +78,12 @@ export function FileDetails({ index, revision, run, onClose }: FileDetailsProps)
   }, [index, revision]);
 
   if (!details) return null;
-  const name = details.path.split('/').at(-1);
+  const name = details.path.split(/[\\/]/).at(-1);
+  const { direction } = details;
+  const side = direction.toUpperCase();
+  const other = direction === 'a' ? 'B' : 'A';
+  const labels: [string, string] =
+    direction === 'phone' ? ['Phone', 'This file'] : [`Side ${side}`, `Side ${other}`];
   const probable = details.result === 'probable';
   const answer = (copy: number, decision: 'same' | 'different' | null) => () =>
     run(() => window.filetwin.decide(index, copy, decision));
@@ -83,7 +96,7 @@ export function FileDetails({ index, revision, run, onClose }: FileDetailsProps)
         </button>
       </div>
       <dl>
-        <dt>On the phone</dt>
+        <dt>{direction === 'phone' ? 'On the phone' : `On side ${side}`}</dt>
         <dd>{details.path}</dd>
         <dt>Size</dt>
         <dd>{formatBytes(details.size)}</dd>
@@ -125,7 +138,11 @@ export function FileDetails({ index, revision, run, onClose }: FileDetailsProps)
                 {file.probable && (
                   <>
                     <p>{explainClues(file.probable.clues)}</p>
-                    <Comparison phone={details.facts} computer={file.probable.facts} />
+                    <Comparison
+                      phone={details.facts}
+                      computer={file.probable.facts}
+                      labels={labels}
+                    />
                   </>
                 )}
                 <div className="buttons">

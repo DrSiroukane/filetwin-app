@@ -161,6 +161,58 @@ select {
   justify-content: space-between;
   gap: 8px;
 }
+.modes {
+  min-width: 0;
+  border: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--line);
+}
+.modes button,
+.directions button {
+  min-height: 32px;
+  padding: 4px 8px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text);
+  font-weight: 400;
+}
+.modes button[aria-pressed="true"] {
+  background: var(--card);
+  font-weight: 600;
+}
+.kinds {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.kinds label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.kinds input {
+  min-height: 0;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+.directions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.directions button {
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+}
+.directions button[aria-selected="true"] {
+  border-bottom-color: var(--accent);
+  font-weight: 600;
+}
 .actions {
   display: flex;
   flex-direction: column;

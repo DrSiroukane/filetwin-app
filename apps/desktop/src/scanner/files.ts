@@ -16,6 +16,8 @@ export interface ListedFile {
 interface ListOptions {
   /** Cloud-only files need NTFS. Other file systems may not report the space a file takes. */
   ntfs: boolean;
+  /** Full paths of folders not to enter, in lower case. */
+  skip?: ReadonlySet<string>;
   onFile: (file: ListedFile) => void;
   onProblem: (folder: string) => void;
   signal: AbortSignal;
@@ -32,7 +34,7 @@ const codeOf = (error: unknown) => (error as NodeJS.ErrnoException).code;
 
 /** Walks a folder without opening any file. Links and junctions are not followed (BR-SCAN-07). */
 export async function listFiles(root: string, options: ListOptions): Promise<void> {
-  const { ntfs, onFile, onProblem, signal } = options;
+  const { ntfs, onFile, onProblem, signal, skip } = options;
   const folders = [root];
   for (let folder = folders.pop(); folder !== undefined; folder = folders.pop()) {
     if (signal.aborted) throw new Stopped();
@@ -49,7 +51,8 @@ export async function listFiles(root: string, options: ListOptions): Promise<voi
     for (const entry of entries) {
       if (entry.isFile()) files.push(prefix + entry.name);
       else if (entry.isDirectory() && !SKIPPED.has(entry.name.toLowerCase())) {
-        folders.push(prefix + entry.name);
+        const path = prefix + entry.name;
+        if (!skip?.has(path.toLowerCase())) folders.push(path);
       }
     }
     for (let i = 0; i < files.length; i += PARALLEL) {
