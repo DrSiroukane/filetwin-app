@@ -1,4 +1,4 @@
-import type { Doubt, UnreadReason } from '@filetwin/core';
+import type { Clue, Doubt, UnreadReason } from '@filetwin/core';
 
 const PHONE: Partial<Record<UnreadReason, string>> = {
   'original-unavailable': 'The phone hid part of this file. Allow photo locations and scan again',
@@ -23,3 +23,16 @@ export function explain(doubt: Doubt): string {
       return 'Part of the chosen folders was not searched';
   }
 }
+
+const CLUES: Record<Clue, string> = {
+  'capture-time': 'Same capture time',
+  'recording-time': 'Same recording time',
+  proportions: 'Same proportions',
+  duration: 'Same length',
+  name: 'Same name',
+  'modified-time': 'Same modified time',
+};
+
+/** Why a computer file is probably another version of a phone file, in plain words. */
+export const explainClues = (clues: readonly string[]) =>
+  clues.map((clue) => CLUES[clue as Clue] ?? clue).join(', ');

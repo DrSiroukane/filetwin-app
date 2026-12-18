@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /** Version of the report format this code writes. See docs in report_format_plan. */
-export const FORMAT_VERSION = '1.0';
+export const FORMAT_VERSION = '1.1';
 
 /** Why a file has no hash. A reason added by a later minor version is read as "other". */
 export const UNREAD_REASONS = [
@@ -59,6 +59,8 @@ export const fileSchema = z
       .optional(),
     /** Local time without a zone, because cameras often don't record one. */
     capturedAt: z.iso.datetime({ local: true }).regex(/\d$/).optional(),
+    /** When a video was recorded, in UTC. Added in 1.1. */
+    recordedAt: z.iso.datetime().optional(),
     width: positive.optional(),
     height: positive.optional(),
     durationMs: positive.optional(),

@@ -1,27 +1,79 @@
 import { useEffect, useState } from 'react';
-import type { Details } from '../shared/api';
+import type { Details, FileFacts } from '../shared/api';
+import { explainClues } from '../shared/reasons';
 import { formatBytes, formatDate } from './text';
 
 interface FileDetailsProps {
   index: number;
+  /** Changes when the results changed. */
+  revision: number;
   run: (action: () => Promise<unknown>) => void;
   onClose: () => void;
 }
 
-export function FileDetails({ index, run, onClose }: FileDetailsProps) {
+const ratio = ({ width, height }: FileFacts) =>
+  width && height ? `${width} × ${height}` : undefined;
+const seconds = (ms?: number) => (ms ? `${(ms / 1000).toFixed(1)} s` : undefined);
+
+/** The phone file and a probable match side by side. Differences are marked. */
+function Comparison({ phone, computer }: { phone: FileFacts; computer: FileFacts }) {
+  const rows: [string, string | undefined, string | undefined][] = [
+    ['Size', formatBytes(phone.size), formatBytes(computer.size)],
+    [
+      'Taken',
+      phone.capturedAt && formatDate(phone.capturedAt),
+      computer.capturedAt && formatDate(computer.capturedAt),
+    ],
+    [
+      'Recorded',
+      phone.recordedAt && formatDate(phone.recordedAt),
+      computer.recordedAt && formatDate(computer.recordedAt),
+    ],
+    ['Size in pixels', ratio(phone), ratio(computer)],
+    ['Length', seconds(phone.durationMs), seconds(computer.durationMs)],
+  ];
+  return (
+    <table className="facts">
+      <thead>
+        <tr>
+          <th scope="col" />
+          <th scope="col">Phone</th>
+          <th scope="col">This file</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows
+          .filter(([, a, b]) => a || b)
+          .map(([label, a, b]) => (
+            <tr key={label} className={a === b ? '' : 'different'}>
+              <th scope="row">{label}</th>
+              <td>{a ?? '–'}</td>
+              <td>{b ?? '–'}</td>
+            </tr>
+          ))}
+      </tbody>
+    </table>
+  );
+}
+
+export function FileDetails({ index, revision, run, onClose }: FileDetailsProps) {
   const [details, setDetails] = useState<Details | null>(null);
   useEffect(() => {
     let current = true;
+    void revision; // Read again after an answer changed the results.
     window.filetwin.getDetails(index).then((result) => {
       if (current) setDetails(result);
     });
     return () => {
       current = false;
     };
-  }, [index]);
+  }, [index, revision]);
 
   if (!details) return null;
   const name = details.path.split('/').at(-1);
+  const probable = details.result === 'probable';
+  const answer = (copy: number, decision: 'same' | 'different' | null) => () =>
+    run(() => window.filetwin.decide(index, copy, decision));
   return (
     <section className="details" aria-label="File details">
       <div className="heading">
@@ -49,9 +101,20 @@ export function FileDetails({ index, run, onClose }: FileDetailsProps) {
         )}
       </dl>
       {details.reason && <p className="notice">{details.reason}.</p>}
+      {probable && (
+        <p className="notice">
+          These are not identical copies. Open them and compare before you rely on them.
+        </p>
+      )}
       {details.files.length > 0 && (
         <>
-          <h4>{details.result === 'identical' ? 'Identical copies' : 'Possible copies'}</h4>
+          <h4>
+            {details.result === 'identical'
+              ? 'Identical copies'
+              : probable
+                ? 'Probably other versions'
+                : 'Possible copies'}
+          </h4>
           <ul>
             {details.files.map((file, copy) => (
               <li key={file.path}>
@@ -59,17 +122,47 @@ export function FileDetails({ index, run, onClose }: FileDetailsProps) {
                 <p className="muted">
                   {file.drive}, seen {formatDate(file.seenAt)}
                 </p>
-                {file.connected ? (
-                  <button
-                    type="button"
-                    className="plain"
-                    onClick={() => run(() => window.filetwin.showCopy(index, copy))}
-                  >
-                    Show in Explorer
-                  </button>
-                ) : (
-                  <p className="muted">The drive is not connected.</p>
+                {file.probable && (
+                  <>
+                    <p>{explainClues(file.probable.clues)}</p>
+                    <Comparison phone={details.facts} computer={file.probable.facts} />
+                  </>
                 )}
+                <div className="buttons">
+                  {file.connected ? (
+                    <button
+                      type="button"
+                      className="plain"
+                      onClick={() => run(() => window.filetwin.showCopy(index, copy))}
+                    >
+                      Show in Explorer
+                    </button>
+                  ) : (
+                    <p className="muted">The drive is not connected.</p>
+                  )}
+                </div>
+                {file.probable &&
+                  (file.probable.decision === 'same' ? (
+                    <div className="buttons">
+                      <p className="success">You said it is the same photo or video.</p>
+                      <button type="button" className="plain" onClick={answer(copy, null)}>
+                        Undo
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="buttons">
+                      <button type="button" className="secondary" onClick={answer(copy, 'same')}>
+                        Same
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary"
+                        onClick={answer(copy, 'different')}
+                      >
+                        Not the same
+                      </button>
+                    </div>
+                  ))}
               </li>
             ))}
           </ul>

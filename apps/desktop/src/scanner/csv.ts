@@ -1,8 +1,9 @@
 import type { LocatedFile, Match } from '@filetwin/core';
-import { explain } from '../shared/reasons';
+import { explain, explainClues } from '../shared/reasons';
 
 const LABELS = {
   identical: 'Identical',
+  probable: 'Probably the same',
   'not-found': 'Not found',
   'not-checked': 'Not checked',
 } as const;
@@ -32,8 +33,16 @@ export function toCsv(matches: Match<LocatedFile>[], separator: Separator): stri
     match.file.size,
     match.file.modifiedAt ?? '',
     LABELS[match.result],
-    match.result === 'not-checked' ? explain(match.doubt) : '',
-    match.result === 'identical' ? match.copies.map((copy) => copy.path).join(' | ') : '',
+    match.result === 'not-checked'
+      ? explain(match.doubt)
+      : match.result === 'probable'
+        ? explainClues(match.suggestions[0]?.clues ?? [])
+        : '',
+    match.result === 'identical'
+      ? match.copies.map((copy) => copy.path).join(' | ')
+      : match.result === 'probable'
+        ? match.suggestions.map(({ file }) => file.path).join(' | ')
+        : '',
   ]);
   const header = ['Phone file', 'Size in bytes', 'Modified', 'Result', 'Reason', 'Copies'];
   // Excel needs the mark at the start to read accents and Arabic correctly.

@@ -156,11 +156,17 @@ internal class MediaLibrary(private val context: Context) {
       ?: throw FileNotFoundException("Android returned no file")
   }
 
-  /** The camera's local time, such as 2026-05-02T10:11:12, if the photo has one. */
+  /**
+   * The camera's local time, such as 2026-05-02T10:11:12.345, if the photo has one. The milliseconds
+   * tell photos of a burst apart, for probable matches.
+   */
   private fun capturedAt(file: ParcelFileDescriptor): String? = try {
     Os.lseek(file.fileDescriptor, 0, OsConstants.SEEK_SET)
-    ExifInterface(file.fileDescriptor).getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
-      ?.let(::exifDateToIso)
+    val exif = ExifInterface(file.fileDescriptor)
+    val time = exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)?.let(::exifDateToIso)
+    val fraction = exif.getAttribute(ExifInterface.TAG_SUBSEC_TIME_ORIGINAL)?.trim()
+      ?.takeIf { it.matches(Regex("\\d{1,9}")) }
+    if (time != null && fraction != null) "$time.$fraction" else time
   } catch (_: Exception) {
     null // The date is only a hint, and many images have none.
   }

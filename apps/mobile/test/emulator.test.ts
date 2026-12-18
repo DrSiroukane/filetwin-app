@@ -4,7 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { gzipSync } from 'node:zlib';
-import { compare, type PhoneScan, type ReportHeader, writeResult } from '@filetwin/core';
+import {
+  type Comparison,
+  compare,
+  type LocatedFile,
+  type PhoneScan,
+  type ReportHeader,
+  writeResult,
+} from '@filetwin/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   APP,
@@ -253,6 +260,7 @@ describe('results from the computer', () => {
   function resultsFor(
     phone: PhoneScan & { header: ReportHeader },
     copied: (path: string) => boolean,
+    change: (comparison: Comparison<LocatedFile>) => void = () => {},
   ) {
     const files = phone.files
       .filter((file) => file.hash && copied(file.path))
@@ -261,7 +269,9 @@ describe('results from the computer', () => {
         ...{ drive: 'Backup (D:)', seenAt: '2026-12-17T20:00:00Z' },
       }));
     const scan = { hashAlgorithm: 'sha256', complete: true, scope: [], files };
-    const lines = writeResult({ ...header, phone: phone.header }, compare(phone, scan));
+    const comparison = compare(phone, scan);
+    change(comparison);
+    const lines = writeResult({ ...header, phone: phone.header }, comparison);
     return gzipSync([...lines].join(''));
   }
   function download(name: string, content: Buffer) {
@@ -303,6 +313,45 @@ describe('results from the computer', () => {
     await sleep(4000);
     expect(shell('dumpsys activity activities | grep topResumedActivity')).not.toContain(APP);
     open();
+    await tap('Close');
+  });
+
+  it('shows a probable version, with its reasons', async () => {
+    await sleep(1000);
+    await tap('Back');
+    const report = await exportReport();
+    const isCopied = (path: string) => /located|plain|large/.test(path);
+    const probable = (comparison: Comparison<LocatedFile>) => {
+      const index = comparison.matches.findIndex(({ file }) => file.path.includes('album/'));
+      const match = comparison.matches[index];
+      if (!match) throw new Error('No album photo');
+      comparison.matches[index] = {
+        result: 'probable',
+        file: match.file,
+        suggestions: [
+          {
+            file: {
+              ...{
+                volume: 'disk',
+                path: 'D:\\Shared\\IMG-WA0001.jpg',
+                size: 400,
+                hash: 'f'.repeat(64),
+              },
+              ...{ drive: 'Backup (D:)', seenAt: '2026-12-17T20:00:00Z' },
+            },
+            clues: ['capture-time', 'proportions'],
+          },
+        ],
+      };
+    };
+    download('results-5.filetwin.gz', resultsFor(report, isCopied, probable));
+    await choose('results-5.filetwin.gz');
+    await waitFor('Identical: 3 files');
+    await tap('Probably: 1 file');
+    await tap(/été/);
+    await waitFor('D:\\Shared\\IMG-WA0001.jpg');
+    await waitFor(/^Same capture time, Same proportions\. 400 B on the computer/);
+    await waitFor(/^Not identical, but probably another version/);
     await tap('Close');
   });
 
@@ -432,6 +481,8 @@ describe('in the background', () => {
     expect(isScanning()).toBe(true);
     shell('cmd statusbar expand-notifications');
     await sleep(1500);
+    // Other notifications can leave this one collapsed, which hides its button.
+    if (!screen().some(({ text }) => text === 'Stop')) await tap('Expand');
     await tap('Stop');
     await until(() => !isScanning(), 20);
     shell('cmd statusbar collapse');

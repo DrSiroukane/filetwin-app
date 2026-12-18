@@ -14,12 +14,15 @@ type Run = (action: () => Promise<unknown>) => void;
 
 const LABELS: Record<ResultGroup, string> = {
   'not-found': 'Not found',
+  probable: 'Probably the same',
   identical: 'Identical',
   'not-checked': 'Not checked',
 };
 
 const EXPLANATIONS: Record<ResultGroup, string> = {
   'not-found': 'No file with the same content is in the folders you searched.',
+  probable:
+    'Not identical, but probably another version, such as a smaller copy made by a messaging app. Compare them, and say whether they are the same.',
   identical: 'At least one file with exactly the same content is in the folders you searched.',
   'not-checked': "FileTwin can't tell if these files are on the computer. Select one to see why.",
 };
@@ -28,13 +31,29 @@ function Running({ progress, run }: { progress: Progress; run: Run }) {
   const { phase, files, filesTotal, bytes, bytesTotal } = progress;
   return (
     <div className="centered">
-      <h2>{phase === 'listing' ? 'Looking for files…' : 'Reading possible copies…'}</h2>
-      {phase === 'listing' ? (
+      <h2>
+        {phase === 'listing'
+          ? 'Looking for files…'
+          : phase === 'details'
+            ? 'Looking for other versions…'
+            : 'Reading possible copies…'}
+      </h2>
+      {phase === 'details' && (
+        <>
+          <progress aria-label="Reading dates" value={files} max={Math.max(filesTotal, 1)} />
+          <p>
+            {formatCount(files)} of {formatFiles(filesTotal)}
+          </p>
+          <p className="muted">Only dates and sizes are read, once for each photo or video.</p>
+        </>
+      )}
+      {phase === 'listing' && (
         <>
           <progress aria-label="Looking for files" />
           <p>{formatFiles(files)} found</p>
         </>
-      ) : (
+      )}
+      {phase === 'reading' && (
         <>
           <progress aria-label="Reading files" value={bytes} max={Math.max(bytesTotal, 1)} />
           <p>
@@ -145,13 +164,18 @@ function Comparison({ summary, state, run }: { summary: Summary; state: State; r
         )}
         <div className="split">
           <FileList
-            key={`${group} ${sort} ${search} ${summary.comparedAt}`}
+            key={`${group} ${sort} ${search} ${summary.revision}`}
             query={{ group, search, sort }}
             selected={selected}
             onSelect={setSelected}
           />
           {selected !== null && (
-            <FileDetails index={selected} run={run} onClose={() => setSelected(null)} />
+            <FileDetails
+              index={selected}
+              revision={summary.revision}
+              run={run}
+              onClose={() => setSelected(null)}
+            />
           )}
         </div>
       </div>

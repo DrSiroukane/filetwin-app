@@ -22,7 +22,7 @@ internal class LastScan(val startedAt: Long, val complete: Boolean, val partialA
  * Remembers hashes between scans. A row without a hash and without a reason is still to be read,
  * which is how a stopped scan continues.
  */
-internal class ScanDatabase(context: Context) : SQLiteOpenHelper(context, "scan.db", null, 1) {
+internal class ScanDatabase(context: Context) : SQLiteOpenHelper(context, "scan.db", null, 2) {
   init {
     setWriteAheadLoggingEnabled(true)
   }
@@ -33,7 +33,7 @@ internal class ScanDatabase(context: Context) : SQLiteOpenHelper(context, "scan.
         volume TEXT NOT NULL, path TEXT NOT NULL, media_id INTEGER NOT NULL,
         is_video INTEGER NOT NULL, listed_size INTEGER NOT NULL, size INTEGER NOT NULL,
         modified INTEGER NOT NULL, mime TEXT, width INTEGER, height INTEGER, duration_ms INTEGER,
-        captured_at TEXT, hash TEXT, unread TEXT, scan INTEGER NOT NULL,
+        captured_at TEXT, hash TEXT, unread TEXT, scan INTEGER NOT NULL, taken_ms INTEGER,
         PRIMARY KEY (volume, path)
       ) WITHOUT ROWID""",
     )
@@ -45,7 +45,10 @@ internal class ScanDatabase(context: Context) : SQLiteOpenHelper(context, "scan.
     )
   }
 
-  override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+  override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+    // Version 2: when a video was recorded, from Android's list. The next scan fills it in.
+    if (oldVersion < 2) db.execSQL("ALTER TABLE media ADD COLUMN taken_ms INTEGER")
+  }
 
   fun startScan(partialAccess: Boolean): Long = writableDatabase.insertOrThrow(
     "scan", null,
@@ -69,14 +72,14 @@ internal class ScanDatabase(context: Context) : SQLiteOpenHelper(context, "scan.
     try {
       val insert = db.compileStatement(
         """INSERT INTO media (volume, path, media_id, is_video, listed_size, size, modified, mime,
-            width, height, duration_ms, scan)
-          VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+            width, height, duration_ms, scan, taken_ms)
+          VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
           ON CONFLICT (volume, path) DO UPDATE SET
             hash = CASE WHEN listed_size = ?5 AND modified = ?6 THEN hash END,
             captured_at = CASE WHEN listed_size = ?5 AND modified = ?6 THEN captured_at END,
             size = CASE WHEN listed_size = ?5 AND modified = ?6 AND hash IS NOT NULL THEN size ELSE ?5 END,
             unread = NULL, media_id = ?3, is_video = ?4, listed_size = ?5, modified = ?6, mime = ?7,
-            width = ?8, height = ?9, duration_ms = ?10, scan = ?11""",
+            width = ?8, height = ?9, duration_ms = ?10, scan = ?11, taken_ms = ?12""",
       )
       list { media ->
         insert.clearBindings()
@@ -91,6 +94,7 @@ internal class ScanDatabase(context: Context) : SQLiteOpenHelper(context, "scan.
         insert.bindLong(9, media.height)
         insert.bindLong(10, media.durationMs)
         insert.bindLong(11, scan)
+        insert.bindLong(12, media.takenMs)
         insert.executeInsert()
       }
       db.execSQL("DELETE FROM media WHERE scan <> ?", arrayOf(scan))
@@ -160,7 +164,8 @@ internal class ScanDatabase(context: Context) : SQLiteOpenHelper(context, "scan.
   ).use { row -> buildList { while (row.moveToNext()) add(row.getString(0)) } }
 
   fun <T> withRecords(block: (Sequence<MediaRecord>) -> T): T = readableDatabase.rawQuery(
-    """SELECT volume, path, size, modified, mime, hash, unread, captured_at, width, height, duration_ms
+    """SELECT volume, path, size, modified, mime, hash, unread, captured_at, width, height, duration_ms,
+        is_video, taken_ms
       FROM media ORDER BY volume, path""",
     null,
   ).use { row ->
@@ -179,5 +184,7 @@ internal class ScanDatabase(context: Context) : SQLiteOpenHelper(context, "scan.
     width = getLong(8),
     height = getLong(9),
     durationMs = getLong(10),
+    // For photos, Android guesses this from a local time, so only videos use it.
+    recordedAt = if (getInt(11) == 1 && getLong(12) > 0) Instant.ofEpochMilli(getLong(12)).toString() else null,
   )
 }

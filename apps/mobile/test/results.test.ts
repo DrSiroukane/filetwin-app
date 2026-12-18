@@ -8,7 +8,7 @@ import {
 } from '@filetwin/core';
 import { describe, expect, it } from 'vitest';
 import type { CurrentFiles } from '../modules/media-scanner';
-import { explainReason, matchCurrent, readResults, select } from '../src/results';
+import { explainClues, explainReason, matchCurrent, readResults, select } from '../src/results';
 
 const modifiedAt = '2026-05-02T10:11:12Z';
 const phoneFile = (path: string, size: number, letter: string): ReportFile => ({
@@ -92,7 +92,7 @@ describe('reading', () => {
     // The phone's own report is the easiest file to choose by mistake.
     const report = [...writeReport(header, [])].join('');
     await expect(readResults(pieces(report))).rejects.toThrow(/Save for phone/);
-    const newer = text.replace('"format":"1.0"', '"format":"2.0"');
+    const newer = text.replace(/"format":"1\.\d+"/, '"format":"2.0"');
     await expect(readResults(pieces(newer))).rejects.toThrow(/update this app/);
     await expect(readResults(() => Promise.reject(new Error('zip')))).rejects.toThrow(/damaged/);
   });
@@ -105,6 +105,7 @@ describe('comparing with the phone now', () => {
     expect(missing).toBe(0);
     expect(totals).toEqual({
       identical: { files: 3, bytes: 80 },
+      probable: { files: 0, bytes: 0 },
       'not-found': { files: 1, bytes: 20 },
       'not-checked': { files: 0, bytes: 0 },
       changed: { files: 0, bytes: 0 },
@@ -144,4 +145,39 @@ describe('comparing with the phone now', () => {
 
 it('has a text for a reason that a later version adds', () => {
   expect(explainReason('something-new')).toBe('This file could not be compared');
+});
+
+it('shows probable versions in their own group, never as identical', async () => {
+  const phone = { header, files: all };
+  const smaller = {
+    ...copies[0],
+    path: 'D:\\small.jpg',
+    size: 3,
+    hash: 'f'.repeat(64),
+  } as LocatedFile;
+  const comparison = compare(phone, {
+    hashAlgorithm: 'sha256',
+    complete: true,
+    scope: [],
+    files: copies,
+  });
+  comparison.matches[1] = {
+    result: 'probable',
+    file: files.b,
+    suggestions: [{ file: smaller, clues: ['capture-time', 'proportions'], decision: 'same' }],
+  };
+  const text = [
+    ...writeResult(
+      { app: 'desktop/test', comparedAt: '2026-12-17T21:00:00Z', phone: header, searched: [] },
+      comparison,
+    ),
+  ].join('');
+  const { records } = await readResults(pieces(text));
+  const { totals } = matchCurrent(records, onPhone(all));
+  expect(totals.probable).toEqual({ files: 1, bytes: 20 });
+  expect(totals.identical.files).toBe(3);
+  expect(records[1]?.suggestions?.[0]).toMatchObject({ decision: 'same', size: 3 });
+  expect(explainClues(records[1]?.suggestions?.[0]?.clues ?? [])).toBe(
+    'Same capture time, Same proportions',
+  );
 });

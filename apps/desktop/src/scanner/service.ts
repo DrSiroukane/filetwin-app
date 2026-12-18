@@ -5,6 +5,8 @@ import {
   type Comparison,
   compare,
   type Match,
+  type MediaDetails,
+  type ReportFile,
   sizesToHash,
   type UnreadReason,
   writeResult,
@@ -15,6 +17,7 @@ import { separatorFor, toCsv } from './csv';
 import { Database, type Folder, type StoredFile } from './database';
 import type { Drive, ListDrives } from './drives';
 import { hashFile, type ListedFile, listFiles, reasonFor, Stopped } from './files';
+import { readMediaDetails } from './media-details';
 import { type LoadedReport, loadReport } from './report';
 
 /** A file on the computer, with what the results show about it. */
@@ -22,12 +25,21 @@ interface Copy {
   volume: string;
   /** The full path, with the last known drive letter. */
   path: string;
+  /** The path without the drive letter, as it is stored. */
+  stored: string;
   size: number;
+  modified: number;
+  modifiedAt: string;
   hash?: string;
   unread?: UnreadReason;
+  details?: MediaDetails;
   drive: string;
   seenAt: string;
 }
+
+/** Identifies a phone file in the user's answers: the same path with other content is another file. */
+const phoneFileKey = (file: ReportFile) =>
+  `${file.volume}\n${file.path}\n${file.hash ?? file.size}`;
 
 interface Options {
   dataFolder: string;
@@ -48,6 +60,7 @@ export class Service {
   private report: LoadedReport | null = null;
   private comparison: Comparison<Copy> | null = null;
   private comparedAt = 0;
+  private revision = 0;
   private comparedAll = false;
   private progress: Progress | null = null;
   private problems: State['problems'] = { count: 0, examples: [] };
@@ -69,7 +82,10 @@ export class Service {
     }
     try {
       this.report = await loadReport(this.savedReport);
-      if (this.database.folders().some((folder) => folder.scannedAt !== null)) this.compareNow();
+      if (this.database.folders().some((folder) => folder.scannedAt !== null)) {
+        this.comparedAt = Date.now();
+        this.compareNow();
+      }
     } catch (error) {
       this.error = messageOf(error);
     }
@@ -96,6 +112,8 @@ export class Service {
         return this.getRows(request);
       case 'getDetails':
         return this.getDetails(request.index);
+      case 'decide':
+        return this.decide(request.index, request.suggestion, request.decision);
     }
   }
 
@@ -123,6 +141,7 @@ export class Service {
       progress: this.progress,
       summary: comparison && {
         comparedAt: this.comparedAt,
+        revision: this.revision,
         totals: comparison.totals,
         complete: this.comparedAll,
       },
@@ -215,12 +234,14 @@ export class Service {
   }
 
   private async run(fromScratch: boolean, signal: AbortSignal) {
+    this.comparedAt = Date.now();
     const report = this.report as LoadedReport;
     if (fromScratch) this.database.forgetHashes();
     this.database.setWantedSizes(sizesToHash(report.files));
     try {
       await this.listAll(signal);
       await this.hashAll(signal);
+      await this.readDetails(signal);
     } catch (error) {
       if (!(error instanceof Stopped)) throw error;
       // What was found so far is kept and compared. The rest becomes "not checked".
@@ -321,6 +342,65 @@ export class Service {
     for (const result of results) if (result.status === 'rejected') throw result.reason;
   }
 
+  /**
+   * Reads dates and sizes inside photos and videos, for probable matches. Only needed if a phone
+   * file has no identical copy but has a capture or recording time, and only once per file.
+   */
+  private async readDetails(signal: AbortSignal) {
+    this.compareNow();
+    const searching = this.comparison?.matches.some(
+      ({ result, file }) => result !== 'identical' && (file.capturedAt || file.recordedAt),
+    );
+    if (!searching) return;
+    const drives = await this.drives();
+    const byDrive = new Map<Drive, StoredFile[]>();
+    for (const folder of this.database.folders()) {
+      const drive = drives.get(folder.driveId);
+      if (!drive) continue;
+      byDrive.set(drive, (byDrive.get(drive) ?? []).concat(this.database.needingDetails(folder)));
+    }
+    const all = [...byDrive.values()].flat();
+    if (all.length === 0) return;
+    const progress = this.track({
+      phase: 'details',
+      files: 0,
+      filesTotal: all.length,
+      bytes: 0,
+      bytesTotal: 0,
+    });
+    // One file at a time on each drive, as for hashing.
+    const results = await Promise.allSettled(
+      [...byDrive].map(async ([drive, files]) => {
+        for (const file of files) {
+          if (signal.aborted) throw new Stopped();
+          // A file that can't be read gives no details. It is not a problem worth reporting.
+          this.database.saveDetails(file, await readMediaDetails(drive.letter + file.path));
+          progress.add(1, 0);
+        }
+      }),
+    );
+    for (const result of results) if (result.status === 'rejected') throw result.reason;
+  }
+
+  private async decide(index: number, suggestion: number, decision: 'same' | 'different' | null) {
+    this.requireIdle();
+    const match = this.comparison?.matches[index];
+    const file = match?.result === 'probable' ? match.suggestions[suggestion]?.file : undefined;
+    if (!match || !file) throw new Error('This file is no longer in the results.');
+    this.database.saveDecision(
+      {
+        phoneFile: phoneFileKey(match.file),
+        driveId: file.volume,
+        path: file.stored,
+        size: file.size,
+        modified: file.modified,
+      },
+      decision,
+    );
+    // The same comparison, so the screen keeps its place.
+    this.compareNow();
+  }
+
   private async isConnected(drive: Drive, path: string) {
     try {
       await stat(path);
@@ -334,28 +414,45 @@ export class Service {
     const report = this.report as LoadedReport;
     this.database.setWantedSizes(sizesToHash(report.files));
     const folders = this.database.folders();
-    const copies = folders.flatMap((folder) =>
-      this.database.candidates(folder).map((file): Copy => {
+    const copies = new Map<string, Copy>();
+    for (const folder of folders) {
+      const files = [...this.database.candidates(folder), ...this.database.withTimes(folder)];
+      for (const file of files) {
         const copy: Copy = {
           volume: file.driveId,
           path: folder.lastLetter + file.path,
+          stored: file.path,
           size: file.size,
+          modified: file.modified,
+          modifiedAt: new Date(file.modified).toISOString(),
           drive: `${folder.driveLabel} (${folder.lastLetter})`,
           seenAt: new Date(file.seenAt).toISOString(),
         };
         if (file.hash) copy.hash = file.hash;
         else if (file.unread) copy.unread = file.unread;
-        return copy;
-      }),
+        if (file.details) copy.details = file.details;
+        copies.set(`${file.driveId}\n${file.path}`, copy);
+      }
+    }
+    // An answer only counts while the computer file is unchanged.
+    const key = (phone: string, drive: string, path: string, size: number, modified: number) =>
+      [phone, drive, path, size, modified].join('\n');
+    const answers = new Map(
+      this.database
+        .decisions()
+        .map((a) => [key(a.phoneFile, a.driveId, a.path, a.size, a.modified), a.decision]),
     );
+    const decide = (phone: ReportFile, copy: Copy) =>
+      answers.get(key(phoneFileKey(phone), copy.volume, copy.stored, copy.size, copy.modified));
     this.comparedAll = folders.every((folder) => folder.complete);
     this.comparison = compare(report, {
       hashAlgorithm: ALGORITHM,
       scope: folders.map(fullPath),
       complete: this.comparedAll,
-      files: copies,
+      files: copies.values(),
+      decide,
     });
-    this.comparedAt = Date.now();
+    this.revision++;
     this.sorted = null;
   }
 
@@ -391,13 +488,28 @@ export class Service {
       size: match.file.size,
       modifiedAt: match.file.modifiedAt,
       capturedAt: match.file.capturedAt,
+      facts: {
+        size: match.file.size,
+        capturedAt: match.file.capturedAt,
+        recordedAt: match.file.recordedAt,
+        width: match.file.width,
+        height: match.file.height,
+        durationMs: match.file.durationMs,
+      },
       result: match.result,
       reason: match.result === 'not-checked' ? explain(match.doubt) : null,
-      files: filesOf(match).map(({ path, drive, seenAt, volume }) => ({
+      files: filesOf(match).map(({ path, drive, seenAt, volume, size, details }, i) => ({
         path,
         drive,
         seenAt,
         connected: drives.has(volume),
+        ...(match.result === 'probable' && {
+          probable: {
+            clues: match.suggestions[i]?.clues ?? [],
+            decision: match.suggestions[i]?.decision ?? null,
+            facts: { size, ...details },
+          },
+        }),
       })),
     };
   }
@@ -478,6 +590,7 @@ const contains = (outer: string, inner: string) =>
 
 const filesOf = (match: Match<Copy>): Copy[] => {
   if (match.result === 'identical') return match.copies;
+  if (match.result === 'probable') return match.suggestions.map(({ file }) => file);
   if (match.result === 'not-checked' && match.doubt.reason === 'computer-files-unread') {
     return match.doubt.files;
   }
@@ -486,8 +599,14 @@ const filesOf = (match: Match<Copy>): Copy[] => {
 
 function toRow(match: Match<Copy>, index: number): Row {
   const { path, size, modifiedAt } = match.file;
-  const copies = match.result === 'identical' ? match.copies : [];
-  const note = match.result === 'not-checked' ? explain(match.doubt) : (copies[0]?.path ?? '');
+  const copies = match.result === 'not-checked' ? [] : filesOf(match);
+  const confirmed = match.result === 'probable' && match.suggestions[0]?.decision === 'same';
+  const note =
+    match.result === 'not-checked'
+      ? explain(match.doubt)
+      : match.result === 'probable'
+        ? `${confirmed ? 'You said it is the same' : 'Probably'}: ${copies[0]?.path}`
+        : (copies[0]?.path ?? '');
   return { index, path, size, modifiedAt, note, copies: copies.length };
 }
 

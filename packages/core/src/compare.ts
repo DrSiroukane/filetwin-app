@@ -1,4 +1,5 @@
 import type { ReportFile, ReportHeader, UnreadReason } from './format';
+import { type Decide, type MediaDetails, ProbableMatcher, type Suggestion } from './probable';
 
 /**
  * A file found on the computer. Apps can add their own fields, which are kept in the results.
@@ -10,6 +11,10 @@ export interface ComputerFile {
   size: number;
   hash?: string;
   unread?: UnreadReason;
+  /** UTC. A supporting clue for probable matches. */
+  modifiedAt?: string;
+  /** Only needed for probable matches. */
+  details?: MediaDetails;
 }
 
 export interface PhoneScan {
@@ -23,6 +28,8 @@ export interface ComputerScan<C extends ComputerFile = ComputerFile> {
   scope: readonly string[];
   complete: boolean;
   files: Iterable<C>;
+  /** The user's answers about probable matches. */
+  decide?: Decide<C>;
 }
 
 export type Doubt<C extends ComputerFile = ComputerFile> =
@@ -34,6 +41,8 @@ export type Doubt<C extends ComputerFile = ComputerFile> =
 
 export type Match<C extends ComputerFile = ComputerFile> =
   | { result: 'identical'; file: ReportFile; copies: C[] }
+  /** Never counted as identical: the user decides (BR-MATCH-10). */
+  | { result: 'probable'; file: ReportFile; suggestions: Suggestion<C>[] }
   | { result: 'not-checked'; file: ReportFile; doubt: Doubt<C> }
   | { result: 'not-found'; file: ReportFile };
 
@@ -66,11 +75,14 @@ export function compare<C extends ComputerFile>(
   const sizes = sizesToHash(phone.files);
   const byHash = new Map<string, C[]>();
   const unreadBySize = new Map<number, C[]>();
+  const all: C[] = [];
   for (const file of computer.files) {
+    all.push(file);
     if (!sizes.has(file.size)) continue;
     if (file.hash === undefined) append(unreadBySize, file.size, file);
     else append(byHash, file.hash, file);
   }
+  const probable = new ProbableMatcher(phone.files, all, computer.decide);
   const sameAlgorithm = phone.header.hashAlgorithm === computer.hashAlgorithm;
 
   const decide = (file: ReportFile): Match<C> => {
@@ -85,7 +97,8 @@ export function compare<C extends ComputerFile>(
     const copies = (byHash.get(file.hash) ?? []).filter((copy) => copy.size === file.size);
     if (copies.length > 0) return { result: 'identical', file, copies };
 
-    // "Probably the same" belongs here, before any doubt. See probable_match_plan.
+    const suggestions = probable.suggest(file);
+    if (suggestions.length > 0) return { result: 'probable', file, suggestions };
 
     const unread = unreadBySize.get(file.size);
     if (unread) return notChecked({ reason: 'computer-files-unread', files: unread });
@@ -96,6 +109,7 @@ export function compare<C extends ComputerFile>(
   const matches = phone.files.map(decide);
   const totals: Comparison['totals'] = {
     identical: { files: 0, bytes: 0 },
+    probable: { files: 0, bytes: 0 },
     'not-checked': { files: 0, bytes: 0 },
     'not-found': { files: 0, bytes: 0 },
   };

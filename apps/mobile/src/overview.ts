@@ -3,6 +3,7 @@ import type { ListedFile } from '../modules/media-scanner';
 
 const LABELS: Record<ResultRecord['result'], string> = {
   identical: 'Identical copy on the computer',
+  probable: 'Probably another version on the computer',
   'not-found': 'Not found on the computer',
   'not-checked': 'Not checked on the computer',
 };

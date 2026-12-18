@@ -15,12 +15,14 @@ import {
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { type NewFile, ResultReader, type ResultRecord } from '@filetwin/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { Database, Folder } from '../src/scanner/database';
 import type { Drive } from '../src/scanner/drives';
 import { listWindowsDrives } from '../src/scanner/drives';
 import { hashFile } from '../src/scanner/files';
 import { Service } from '../src/scanner/service';
-import type { ResultGroup } from '../src/shared/api';
+import type { Details, ResultGroup } from '../src/shared/api';
 import { phoneFile, reportBytes, sha256, temporaryFolder } from './helpers';
+import { jpeg, tiff } from './media';
 
 const sharedHashes: { name: string; text: string; times: number; sha256: string }[] = JSON.parse(
   readFileSync(new URL('../../../packages/core/fixtures/hashes.json', import.meta.url), 'utf8'),
@@ -66,7 +68,11 @@ async function compareAll(fromScratch = false) {
   return state;
 }
 
-async function rows(group: ResultGroup, search = '', sort: 'path' | 'size' | 'date' = 'path') {
+async function rows(
+  group: ResultGroup | 'probable',
+  search = '',
+  sort: 'path' | 'size' | 'date' = 'path',
+) {
   const options = { type: 'getRows', group, search, sort, offset: 0, limit: 500 } as const;
   return (await service.handle(options)) as Awaited<{
     total: number;
@@ -526,3 +532,114 @@ it('BR-SAFE-01: changes nothing in the folders it scans', async () => {
 function gz(text: string) {
   return gzipSync(text);
 }
+
+describe('BR-MATCH-08: probable matches', () => {
+  /** A phone photo, and a smaller copy on the computer: other content, the same capture time. */
+  async function setUp() {
+    const original = jpeg(tiff('2026:05:02 10:11:12', '345'), 4000, 3000);
+    disk.write(
+      'Shared/IMG-20260502-WA0001.jpg',
+      jpeg(tiff('2026:05:02 10:11:12', '345'), 1600, 1200),
+    );
+    disk.write('Shared/burst.jpg', jpeg(tiff('2026:05:02 10:11:12', '999'), 1600, 1200));
+    await importReport([
+      phoneFile('DCIM/Camera/20260502_101112.jpg', original.toString('latin1'), {
+        size: original.length,
+        capturedAt: '2026-05-02T10:11:12.345',
+        width: 4000,
+        height: 3000,
+      }),
+    ]);
+    await service.addFolder(disk.root);
+    return compareAll();
+  }
+  const details = async () => {
+    const index = (await rows('probable')).rows[0]?.index ?? -1;
+    return { index, details: (await service.handle({ type: 'getDetails', index })) as Details };
+  };
+
+  it('suggests a smaller copy that kept its capture time, with the reasons', async () => {
+    const state = await setUp();
+    expect(state.summary?.totals.probable.files).toBe(1);
+    const { details: shown } = await details();
+    expect(shown.files).toEqual([
+      expect.objectContaining({
+        path: disk.path('Shared\\IMG-20260502-WA0001.jpg'),
+        probable: {
+          clues: ['capture-time', 'proportions'],
+          decision: null,
+          facts: {
+            size: expect.any(Number),
+            capturedAt: '2026-05-02T10:11:12.345',
+            width: 1600,
+            height: 1200,
+          },
+        },
+      }),
+    ]);
+  });
+
+  it('BR-MATCH-10: remembers answers, and never turns them into identical', async () => {
+    await setUp();
+    let { index } = await details();
+    await service.handle({ type: 'decide', index, suggestion: 0, decision: 'same' });
+    await service.close();
+    service = newService();
+    await service.open();
+    ({ index } = await details());
+    expect((await rows('probable')).rows[0]?.note).toMatch(/^You said it is the same/);
+    expect((await service.getState()).summary?.totals.identical.files).toBe(0);
+
+    await service.handle({ type: 'decide', index, suggestion: 0, decision: 'different' });
+    expect(await paths('not-found')).toEqual(['DCIM/Camera/20260502_101112.jpg']);
+    await service.handle({ type: 'decide', index, suggestion: 0, decision: null }).catch(() => {});
+  });
+
+  it('forgets an answer when the computer file changes', async () => {
+    await setUp();
+    const { index } = await details();
+    await service.handle({ type: 'decide', index, suggestion: 0, decision: 'different' });
+    expect(await paths('probable')).toEqual([]);
+    disk.write(
+      'Shared/IMG-20260502-WA0001.jpg',
+      jpeg(tiff('2026:05:02 10:11:12', '345'), 800, 600),
+    );
+    await compareAll();
+    expect(await paths('probable')).toEqual(['DCIM/Camera/20260502_101112.jpg']);
+  });
+
+  it('exports the suggestions for the phone and in the table', async () => {
+    await setUp();
+    const gz = data.path('out.gz');
+    await service.exportResults('phone', gz, 'en-US');
+    const records: ResultRecord[] = [];
+    const reader = new ResultReader((record) => records.push(record));
+    reader.push(gunzipSync(readFileSync(gz)).toString('utf8'));
+    reader.finish();
+    expect(records[0]).toMatchObject({
+      result: 'probable',
+      suggestions: [{ clues: ['capture-time', 'proportions'] }],
+    });
+    const csv = data.path('out.csv');
+    await service.exportResults('csv', csv, 'en-US');
+    expect(readFileSync(csv, 'utf8')).toMatch(
+      /Probably the same,"Same capture time, Same proportions",/,
+    );
+  });
+
+  it('reads no details when every phone file has an identical copy', async () => {
+    disk.write('a.jpg', 'beach');
+    disk.write('photo.jpg', jpeg(tiff(), 10, 10));
+    await importReport([phoneFile('DCIM/1.jpg', 'beach', { capturedAt: '2026-05-02T10:11:12' })]);
+    await service.addFolder(disk.root);
+    await compareAll();
+    // Both files named .jpg are still waiting for their details: they were never read.
+    const { database } = service as unknown as { database: Database };
+    expect(database.needingDetails(database.folders()[0] as Folder)).toHaveLength(2);
+
+    // With a phone file to look for, they are read once.
+    await importReport([phoneFile('DCIM/2.jpg', 'other', { capturedAt: '2026-05-02T10:11:12' })]);
+    await compareAll();
+    expect(database.needingDetails(database.folders()[0] as Folder)).toHaveLength(0);
+  });
+});

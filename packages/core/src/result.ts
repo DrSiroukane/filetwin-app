@@ -34,29 +34,65 @@ export const resultHeaderSchema = z.object({
 });
 export type ResultHeader = z.infer<typeof resultHeaderSchema>;
 
+const RESULTS = ['identical', 'probable', 'not-checked', 'not-found'] as const;
+
+/**
+ * A result that a later version adds becomes "not checked", so that an older app can still open the
+ * file without claiming anything it doesn't understand (BR-REPORT-01).
+ */
+const knownResult = (record: unknown) => {
+  if (typeof record !== 'object' || record === null) return record;
+  const { result, copies, suggestions, ...rest } = record as Record<string, unknown>;
+  return (RESULTS as readonly unknown[]).includes(result) || typeof result !== 'string'
+    ? record
+    : { ...rest, result: 'not-checked', reason: 'newer-version' };
+};
+
 /** The result for one phone file. */
-export const resultSchema = z
-  .object({
-    type: z.literal('result'),
-    volume: shortText,
-    path,
-    size: z.int().nonnegative(),
-    /** With the size, lets the phone notice that the file changed since it was scanned. */
-    modifiedAt: z.iso.datetime().optional(),
-    result: z.enum(['identical', 'not-checked', 'not-found']),
-    /** Why the file was not checked. */
-    reason: shortText.optional(),
-    copies: z
-      .array(z.object({ drive: shortText, path, seenAt: z.iso.datetime() }))
-      .min(1)
-      .optional(),
-  })
-  .refine(({ result, copies }) => (result === 'identical') === (copies !== undefined), {
-    message: 'Only identical files have copies',
-  })
-  .refine(({ result, reason }) => (result === 'not-checked') === (reason !== undefined), {
-    message: 'Only files that were not checked have a reason',
-  });
+export const resultSchema = z.preprocess(
+  knownResult,
+  z
+    .object({
+      type: z.literal('result'),
+      volume: shortText,
+      path,
+      size: z.int().nonnegative(),
+      /** With the size, lets the phone notice that the file changed since it was scanned. */
+      modifiedAt: z.iso.datetime().optional(),
+      result: z.enum(RESULTS),
+      /** Why the file was not checked. */
+      reason: shortText.optional(),
+      copies: z
+        .array(z.object({ drive: shortText, path, seenAt: z.iso.datetime() }))
+        .min(1)
+        .optional(),
+      /** Probably other versions of the file, clearest first. Added in 1.1. */
+      suggestions: z
+        .array(
+          z.object({
+            drive: shortText,
+            path,
+            seenAt: z.iso.datetime(),
+            size: z.int().nonnegative(),
+            clues: z.array(shortText).max(20),
+            /** The user said that it is, or is not, the same photo or video. */
+            decision: z.enum(['same', 'different']).optional(),
+          }),
+        )
+        .min(1)
+        .max(10)
+        .optional(),
+    })
+    .refine(({ result, copies }) => (result === 'identical') === (copies !== undefined), {
+      message: 'Only identical files have copies',
+    })
+    .refine(({ result, reason }) => (result === 'not-checked') === (reason !== undefined), {
+      message: 'Only files that were not checked have a reason',
+    })
+    .refine(({ result, suggestions }) => (result === 'probable') === (suggestions !== undefined), {
+      message: 'Only probable matches have suggestions',
+    }),
+);
 export type ResultRecord = z.infer<typeof resultSchema>;
 
 /** What an app knows about a copy, besides its content. */
@@ -81,6 +117,16 @@ export function* writeResult<C extends LocatedFile>(
       resultSchema.parse({
         ...record,
         ...(match.result === 'identical' && { copies: match.copies }),
+        ...(match.result === 'probable' && {
+          suggestions: match.suggestions.map(({ file, clues, decision }) => ({
+            drive: file.drive,
+            path: file.path,
+            seenAt: file.seenAt,
+            size: file.size,
+            clues,
+            decision,
+          })),
+        }),
         ...(match.result === 'not-checked' && { reason: match.doubt.reason }),
       }),
     );

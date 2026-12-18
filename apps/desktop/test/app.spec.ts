@@ -5,6 +5,7 @@ import { gunzipSync } from 'node:zlib';
 import { ResultReader } from '@filetwin/core';
 import { _electron, type ElectronApplication, expect, type Page, test } from '@playwright/test';
 import { phoneFile, reportBytes, temporaryFolder } from './helpers';
+import { jpeg, tiff } from './media';
 
 const root = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]$/, '');
 const disk = temporaryFolder();
@@ -37,14 +38,25 @@ test.beforeAll(async () => {
   disk.write('Photos/Holiday/beach copy.jpg', 'beach');
   disk.write('Photos/Holiday/beach second copy.jpg', 'beach');
   for (let i = 0; i < 40; i++) disk.write(`Photos/IMG_${i}.jpg`, `photo ${i}`);
+  // A smaller copy of a phone photo, as a messaging app would make it.
+  disk.write(
+    'Photos/Shared/IMG-20260502-WA0007.jpg',
+    jpeg(tiff('2026:05:02 10:11:12', '345'), 1600, 1200),
+  );
+  const original = jpeg(tiff('2026:05:02 10:11:12', '345'), 4000, 3000).toString('latin1');
   data.write(
     'phone.filetwin.gz',
     reportBytes([
-      phoneFile('DCIM/Camera/beach.jpg', 'beach', { capturedAt: '2026-05-02T10:11:12' }),
+      phoneFile('DCIM/Camera/beach.jpg', 'beach', { capturedAt: '2026-05-01T09:00:00' }),
       ...Array.from({ length: FILES }, (_, i) =>
         phoneFile(`DCIM/Camera/IMG_${String(i).padStart(4, '0')}.jpg`, `photo ${i}`),
       ),
       phoneFile('DCIM/Camera/hidden.jpg', 'x', { hash: undefined, unread: 'original-unavailable' }),
+      phoneFile('DCIM/Camera/20260502_101112.jpg', original, {
+        capturedAt: '2026-05-02T10:11:12.345',
+        width: 4000,
+        height: 3000,
+      }),
     ]),
   );
   data.write('broken.filetwin.gz', reportBytes([phoneFile('a', 'a')]).subarray(0, 60));
@@ -64,7 +76,7 @@ test('the page is isolated from the computer', async () => {
       typeof require,
       Object.keys(window.filetwin).length,
     ]),
-  ).toEqual(['undefined', 'undefined', 12]);
+  ).toEqual(['undefined', 'undefined', 13]);
   // BR-PRIV-01
   const answer = await page.evaluate(() =>
     fetch('https://example.com').then(
@@ -100,7 +112,10 @@ test('opens a report, adds a folder and compares', async () => {
   await expect(page.getByText(disk.path('Photos'))).toBeVisible();
 
   await page.getByRole('button', { name: 'Compare', exact: true }).click();
-  await expect(page.getByRole('tab', { name: 'Identical' })).toContainText('41');
+  // Comparing 100,000 phone files with a folder takes several seconds.
+  await expect(page.getByRole('tab', { name: 'Identical' })).toContainText('41', {
+    timeout: 60_000,
+  });
   await expect(page.getByRole('tab', { name: 'Not found' })).toContainText('99,960');
   await expect(page.getByRole('tab', { name: 'Not checked' })).toContainText('1');
   await picture('2-not-found');
@@ -130,6 +145,26 @@ test('explains what could not be checked', async () => {
   await expect(page.getByText(/Allow photo locations and scan again/)).toBeVisible();
 });
 
+test('BR-MATCH-08: shows a probable version side by side, and remembers the answer', async () => {
+  await page.getByRole('tab', { name: 'Probably the same' }).click();
+  await expect(page.getByRole('tab', { name: 'Probably the same' })).toContainText('1');
+  await page.getByRole('button', { name: /20260502_101112\.jpg/ }).click();
+  const details = page.getByRole('region', { name: 'File details' });
+  await expect(details.getByText('Same capture time, Same proportions')).toBeVisible();
+  await expect(
+    details.getByRole('row', { name: /Size in pixels.*4000 × 3000.*1600 × 1200/ }),
+  ).toBeVisible();
+  await expect(details.getByText(/not identical copies/)).toBeVisible();
+  await picture('5-probable');
+
+  await details.getByRole('button', { name: 'Same', exact: true }).click();
+  await expect(details.getByText('You said it is the same photo or video.')).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Identical' })).toContainText('41');
+  await details.getByRole('button', { name: 'Undo' }).click();
+  await details.getByRole('button', { name: 'Not the same' }).click();
+  await expect(page.getByRole('tab', { name: 'Not found' })).toContainText('99,961');
+});
+
 test('scrolls through thousands of files and searches them', async () => {
   await page.getByRole('tab', { name: 'Not found' }).click();
   await expect(page.getByRole('button', { name: /IMG_0040/ })).toBeVisible();
@@ -151,7 +186,7 @@ test('saves the results', async () => {
   await choose(path);
   await page.getByRole('button', { name: 'Save as table' }).click();
   await expect(page.getByRole('status')).toContainText(path);
-  expect(readFileSync(path, 'utf8').split('\r\n')).toHaveLength(FILES + 4);
+  expect(readFileSync(path, 'utf8').split('\r\n')).toHaveLength(FILES + 5);
 });
 
 test('saves the results for the phone', async () => {
@@ -163,7 +198,7 @@ test('saves the results for the phone', async () => {
   const reader = new ResultReader(() => records++);
   reader.push(gunzipSync(readFileSync(path)).toString('utf8'));
   expect(reader.finish().phone.deviceName).toBe('Test phone');
-  expect(records).toBe(FILES + 2);
+  expect(records).toBe(FILES + 3);
 });
 
 test('BR-SAFE-02: never says that a file is safe to delete', async () => {

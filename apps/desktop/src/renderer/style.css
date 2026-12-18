@@ -173,7 +173,7 @@ select {
   gap: 12px;
   min-width: 0;
   padding: 20px;
-  overflow: hidden;
+  overflow-y: auto;
 }
 .centered {
   display: flex;
@@ -196,7 +196,7 @@ details ul {
 
 .tabs {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
 }
 .tabs button {
@@ -217,12 +217,13 @@ details ul {
   border-color: var(--accent);
 }
 
+/* In a small window, the results scroll rather than squeeze the list to nothing. */
 .panel {
   display: flex;
   flex: 1;
   flex-direction: column;
   gap: 10px;
-  min-height: 0;
+  min-height: 420px;
   padding: 16px;
   border-radius: 12px;
   background: var(--card);
@@ -248,6 +249,7 @@ details ul {
 .list {
   flex: 1;
   min-width: 0;
+  min-height: 200px;
   overflow-y: auto;
   border-top: 1px solid var(--line);
 }
@@ -329,4 +331,35 @@ details ul {
 }
 .details li .plain {
   padding-left: 0;
+}
+.details .buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.facts {
+  width: 100%;
+  margin-top: 8px;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.facts th,
+.facts td {
+  padding: 3px 6px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  font-weight: 400;
+}
+.facts thead th {
+  color: var(--muted);
+}
+.facts tbody th {
+  color: var(--muted);
+}
+.facts tr.different td {
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-weight: 600;
 }

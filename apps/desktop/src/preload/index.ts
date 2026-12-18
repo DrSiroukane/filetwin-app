@@ -18,6 +18,7 @@ const api: Api = {
   stop: () => request({ type: 'stop' }),
   getRows: (options) => request({ type: 'getRows', ...options }),
   getDetails: (index) => request({ type: 'getDetails', index }),
+  decide: (index, suggestion, decision) => request({ type: 'decide', index, suggestion, decision }),
   showCopy: (index, copy) => ipcRenderer.invoke('showCopy', index, copy),
   exportResults: (kind) => ipcRenderer.invoke('exportResults', kind),
 };

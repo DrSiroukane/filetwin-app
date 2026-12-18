@@ -1,7 +1,7 @@
 // What the window can ask for, and what it gets back. Everything else is refused.
 import { z } from 'zod';
 
-export const RESULT_GROUPS = ['not-found', 'identical', 'not-checked'] as const;
+export const RESULT_GROUPS = ['not-found', 'probable', 'identical', 'not-checked'] as const;
 export type ResultGroup = (typeof RESULT_GROUPS)[number];
 
 /** Requests answered by the scanner process, with their arguments. */
@@ -19,6 +19,13 @@ export const requestSchema = z.discriminatedUnion('type', [
     limit: z.int().positive().max(500),
   }),
   z.object({ type: z.literal('getDetails'), index: z.int().nonnegative() }),
+  z.object({
+    type: z.literal('decide'),
+    index: z.int().nonnegative(),
+    suggestion: z.int().nonnegative(),
+    /** Null removes the answer. */
+    decision: z.enum(['same', 'different']).nullable(),
+  }),
 ]);
 export type Request = z.infer<typeof requestSchema>;
 
@@ -43,7 +50,8 @@ export interface FolderState {
 }
 
 export interface Progress {
-  phase: 'listing' | 'reading';
+  /** "details" reads dates and sizes inside photos and videos, for probable matches. */
+  phase: 'listing' | 'reading' | 'details';
   /** Files listed so far, or read so far. */
   files: number;
   filesTotal: number;
@@ -53,6 +61,8 @@ export interface Progress {
 
 export interface Summary {
   comparedAt: number;
+  /** Changes whenever the results change, including after an answer. */
+  revision: number;
   totals: Record<ResultGroup, { files: number; bytes: number }>;
   /** True if every chosen folder was listed completely. */
   complete: boolean;
@@ -85,15 +95,34 @@ export interface Rows {
   rows: Row[];
 }
 
+/** What both sides know about a photo or video, to compare them. */
+export interface FileFacts {
+  size: number;
+  capturedAt?: string | undefined;
+  recordedAt?: string | undefined;
+  width?: number | undefined;
+  height?: number | undefined;
+  durationMs?: number | undefined;
+}
+
 export interface Details {
   path: string;
   size: number;
   modifiedAt: string | undefined;
   capturedAt: string | undefined;
+  /** The phone file's facts, to compare with probable matches. */
+  facts: FileFacts;
   result: ResultGroup;
   reason: string | null;
-  /** Identical copies, or the unread files that could be copies. */
-  files: { path: string; drive: string; seenAt: string; connected: boolean }[];
+  /** Identical copies, probable matches, or the unread files that could be copies. */
+  files: {
+    path: string;
+    drive: string;
+    seenAt: string;
+    connected: boolean;
+    /** Only for probable matches. */
+    probable?: { clues: string[]; decision: 'same' | 'different' | null; facts: FileFacts };
+  }[];
 }
 
 /** What the window sees as `window.filetwin`. */
@@ -109,6 +138,8 @@ export interface Api {
   stop(): Promise<void>;
   getRows(options: Omit<Extract<Request, { type: 'getRows' }>, 'type'>): Promise<Rows>;
   getDetails(index: number): Promise<Details | null>;
+  /** Says whether a probable match is the same photo or video. Null removes the answer. */
+  decide(index: number, suggestion: number, decision: 'same' | 'different' | null): Promise<void>;
   /** Shows a copy in Windows Explorer. Returns an error message, or null. */
   showCopy(index: number, copy: number): Promise<string | null>;
   /** Returns where the file was saved, or null if the user cancelled. */

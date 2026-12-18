@@ -13,6 +13,7 @@ import {
 import MediaScanner, { type CurrentFiles } from '../modules/media-scanner';
 import { FileRow, folderOf, nameOf, ROW_HEIGHT } from './files';
 import {
+  explainClues,
   explainReason,
   GROUPS,
   type Group,
@@ -27,6 +28,7 @@ import { Body, Button, colors, Notice } from './ui';
 
 const LABELS: Record<Group, string> = {
   identical: 'Identical',
+  probable: 'Probably',
   'not-found': 'Not found',
   'not-checked': 'Not checked',
   changed: 'Changed',
@@ -35,6 +37,8 @@ const LABELS: Record<Group, string> = {
 const EXPLANATIONS: Record<Group, string> = {
   identical:
     'The same content was on your computer when it was searched. Check that a copy is still there before you remove anything.',
+  probable:
+    'Not identical, but probably another version on the computer, such as a smaller copy. Open it on the computer and compare before you remove anything.',
   'not-found': 'No file with the same content was in the folders that were searched.',
   'not-checked': "FileTwin couldn't tell if these files are on the computer. Tap one to see why.",
   changed: 'Changed after the scan, so the results no longer apply. Scan and compare again.',
@@ -66,6 +70,20 @@ function Details({ item, onClose }: { item: Item; onClose: () => void }) {
             {group === 'changed' && <Notice>{EXPLANATIONS.changed}</Notice>}
             {group === 'not-found' && <Body>{EXPLANATIONS['not-found']}</Body>}
             {group === 'not-checked' && <Notice>{explainReason(record.reason)}</Notice>}
+            {group === 'probable' && <Notice>{EXPLANATIONS.probable}</Notice>}
+            {group === 'probable' &&
+              record.suggestions?.map((suggestion) => (
+                <View key={suggestion.path} style={styles.copy}>
+                  <Body>{suggestion.path}</Body>
+                  <Body tone="muted">
+                    {explainClues(suggestion.clues)}. {formatBytes(suggestion.size)} on the
+                    computer, seen {dateOf(suggestion.seenAt)}
+                  </Body>
+                  {suggestion.decision === 'same' && (
+                    <Body>On the computer, you said it is the same.</Body>
+                  )}
+                </View>
+              ))}
             {group === 'identical' &&
               record.copies?.map((copy) => (
                 <View key={copy.path} style={styles.copy}>
@@ -152,7 +170,10 @@ export function ResultsScreen({ results, onClose }: { results: Results; onClose:
     () => (matched ? select(matched.items, group, sort) : []),
     [matched, group, sort],
   );
-  const groups = GROUPS.filter((name) => name !== 'changed' || matched?.totals.changed.files);
+  // Groups that are often empty are only shown when they are not.
+  const groups = GROUPS.filter(
+    (name) => !['changed', 'probable'].includes(name) || matched?.totals[name].files,
+  );
 
   return (
     <View style={styles.screen}>

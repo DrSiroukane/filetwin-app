@@ -35,7 +35,7 @@ function describe(error: unknown): string {
 }
 
 /** "changed" is for files that are different now from when they were scanned. */
-export const GROUPS = ['identical', 'not-found', 'not-checked', 'changed'] as const;
+export const GROUPS = ['identical', 'probable', 'not-found', 'not-checked', 'changed'] as const;
 export type Group = (typeof GROUPS)[number];
 
 export interface Item {
@@ -66,6 +66,7 @@ export function matchCurrent(records: ResultRecord[], current: CurrentFiles): Cu
   const items: Item[] = [];
   const totals: CurrentResults['totals'] = {
     identical: { files: 0, bytes: 0 },
+    probable: { files: 0, bytes: 0 },
     'not-found': { files: 0, bytes: 0 },
     'not-checked': { files: 0, bytes: 0 },
     changed: { files: 0, bytes: 0 },
@@ -106,7 +107,21 @@ const REASONS: Record<string, string> = {
   'different-algorithm': 'The two apps could not compare this file. Update both',
   'computer-files-unread': 'A possible copy on the computer could not be read',
   'scan-incomplete': 'Part of the chosen folders was not searched',
+  'newer-version': 'The computer used a newer version of FileTwin. Update this app',
 };
+
+const CLUES: Record<string, string> = {
+  'capture-time': 'Same capture time',
+  'recording-time': 'Same recording time',
+  proportions: 'Same proportions',
+  duration: 'Same length',
+  name: 'Same name',
+  'modified-time': 'Same modified time',
+};
+
+/** Why a computer file is probably another version, in plain words. */
+export const explainClues = (clues: readonly string[]) =>
+  clues.map((clue) => CLUES[clue] ?? clue).join(', ');
 
 export const explainReason = (reason: string | undefined) =>
   REASONS[reason ?? ''] ?? 'This file could not be compared';

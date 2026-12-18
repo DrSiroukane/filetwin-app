@@ -8,7 +8,7 @@ import java.io.OutputStream
 import java.util.zip.GZIPOutputStream
 
 /** The format is defined in packages/core/src/format.ts. Tests read the output with that code. */
-private const val FORMAT_VERSION = "1.0"
+private const val FORMAT_VERSION = "1.1"
 
 internal class ReportHeader(
   val app: String,
@@ -38,6 +38,8 @@ internal class MediaRecord(
   val hash: String?,
   val unread: String?,
   val capturedAt: String?,
+  /** When a video was recorded, in UTC. */
+  val recordedAt: String?,
   val width: Long?,
   val height: Long?,
   val durationMs: Long?,
@@ -76,6 +78,7 @@ internal fun writeReport(output: OutputStream, header: ReportHeader, files: Sequ
           .put("hash", file.hash)
           .put("unread", if (file.hash == null) file.unread ?: Unread.NOT_REACHED.code else null)
           .put("capturedAt", file.capturedAt)
+          .put("recordedAt", file.recordedAt)
           .put("width", file.width?.takeIf { it > 0 })
           .put("height", file.height?.takeIf { it > 0 })
           .put("durationMs", file.durationMs?.takeIf { it > 0 }),

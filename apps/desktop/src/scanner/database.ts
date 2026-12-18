@@ -1,7 +1,8 @@
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
-import type { UnreadReason } from '@filetwin/core';
+import type { Decision, MediaDetails, UnreadReason } from '@filetwin/core';
 import type { Drive } from './drives';
 import type { ListedFile } from './files';
+import { MEDIA_EXTENSIONS } from './media-details';
 
 /** A folder the user chose. Its path has no drive letter, because that can change. */
 export interface Folder {
@@ -25,6 +26,53 @@ export interface StoredFile {
   hash: string | null;
   unread: UnreadReason | null;
   seenAt: number;
+  /** Null if not read yet, or if the file is not a photo or video. */
+  details: MediaDetails | null;
+}
+
+export interface StoredDecision {
+  /** See phoneFileKey in service.ts. */
+  phoneFile: string;
+  driveId: string;
+  path: string;
+  size: number;
+  modified: number;
+  decision: Decision;
+}
+
+interface Row {
+  drive_id: string;
+  path: string;
+  size: number;
+  modified: number;
+  hash: string | null;
+  unread: UnreadReason | null;
+  seen_at: number;
+  details_read: number;
+  captured_at: string | null;
+  recorded_at: string | null;
+  width: number | null;
+  height: number | null;
+  duration_ms: number | null;
+}
+
+function toStoredFile(row: Row): StoredFile {
+  const details: MediaDetails = {};
+  if (row.captured_at) details.capturedAt = row.captured_at;
+  if (row.recorded_at) details.recordedAt = row.recorded_at;
+  if (row.width) details.width = row.width;
+  if (row.height) details.height = row.height;
+  if (row.duration_ms) details.durationMs = row.duration_ms;
+  return {
+    driveId: row.drive_id,
+    path: row.path,
+    size: row.size,
+    modified: row.modified,
+    hash: row.hash,
+    unread: row.unread,
+    seenAt: row.seen_at,
+    details: row.details_read ? details : null,
+  };
 }
 
 const MIGRATIONS = [
@@ -39,6 +87,20 @@ const MIGRATIONS = [
     PRIMARY KEY (drive_id, path)
   ) STRICT, WITHOUT ROWID;
   CREATE INDEX file_size ON file (size)`,
+  // Version 2: details for probable matches, and the user's answers about them.
+  `ALTER TABLE file ADD COLUMN details_read INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE file ADD COLUMN captured_at TEXT;
+  ALTER TABLE file ADD COLUMN recorded_at TEXT;
+  ALTER TABLE file ADD COLUMN width INTEGER;
+  ALTER TABLE file ADD COLUMN height INTEGER;
+  ALTER TABLE file ADD COLUMN duration_ms INTEGER;
+  CREATE INDEX file_captured ON file (captured_at) WHERE captured_at IS NOT NULL;
+  CREATE INDEX file_recorded ON file (recorded_at) WHERE recorded_at IS NOT NULL;
+  CREATE TABLE decision (
+    phone_file TEXT NOT NULL, drive_id TEXT NOT NULL, path TEXT NOT NULL, size INTEGER NOT NULL,
+    modified INTEGER NOT NULL, decision TEXT NOT NULL CHECK (decision IN ('same', 'different')),
+    PRIMARY KEY (phone_file, drive_id, path)
+  ) STRICT`,
 ];
 
 /** Everything below a folder sorts between "folder\" and "folder]", as "]" follows "\". */
@@ -74,6 +136,7 @@ export class Database {
         VALUES ($driveId, $path, $size, $modified, $unread, $seenAt)
         ON CONFLICT (drive_id, path) DO UPDATE SET
           hash = CASE WHEN size = $size AND modified = $modified THEN hash END,
+          details_read = CASE WHEN size = $size AND modified = $modified THEN details_read ELSE 0 END,
           size = $size, modified = $modified, unread = $unread, seen_at = $seenAt`,
     );
   }
@@ -157,7 +220,7 @@ export class Database {
   }
 
   forgetHashes() {
-    this.db.exec('UPDATE file SET hash = NULL');
+    this.db.exec('UPDATE file SET hash = NULL, details_read = 0');
   }
 
   setWantedSizes(sizes: Iterable<number>) {
@@ -170,31 +233,94 @@ export class Database {
 
   /** Files in a folder with a wanted size, in the order they are on the disk's tree. */
   candidates(folder: Folder, onlyUnhashed = false): StoredFile[] {
-    const rows = this.db
+    return this.files(
+      `SELECT file.* FROM temp.wanted CROSS JOIN file USING (size)
+        WHERE drive_id = ? AND path >= ? AND path < ?
+          ${onlyUnhashed ? "AND hash IS NULL AND unread IS NOT 'cloud-only'" : ''}
+        ORDER BY path`,
+      folder.driveId,
+      ...below(folder.path),
+    );
+  }
+
+  /** Photos and videos in a folder whose details are not known yet. */
+  needingDetails(folder: Folder): StoredFile[] {
+    const media = [...MEDIA_EXTENSIONS].map((extension) => `lower(path) LIKE '%.${extension}'`);
+    return this.files(
+      `SELECT * FROM file WHERE drive_id = ? AND path >= ? AND path < ? AND details_read = 0
+        AND unread IS NOT 'cloud-only' AND (${media.join(' OR ')}) ORDER BY path`,
+      folder.driveId,
+      ...below(folder.path),
+    );
+  }
+
+  saveDetails({ driveId, path }: StoredFile, details: MediaDetails) {
+    this.db
       .prepare(
-        `SELECT file.* FROM temp.wanted CROSS JOIN file USING (size)
-          WHERE drive_id = ? AND path >= ? AND path < ?
-            ${onlyUnhashed ? "AND hash IS NULL AND unread IS NOT 'cloud-only'" : ''}
-          ORDER BY path`,
+        `UPDATE file SET details_read = 1, captured_at = ?, recorded_at = ?, width = ?, height = ?,
+          duration_ms = ? WHERE drive_id = ? AND path = ?`,
       )
-      .all(folder.driveId, ...below(folder.path)) as unknown as {
+      .run(
+        details.capturedAt ?? null,
+        details.recordedAt ?? null,
+        details.width ?? null,
+        details.height ?? null,
+        details.durationMs ?? null,
+        driveId,
+        path,
+      );
+  }
+
+  /** Files in a folder with a capture or recording time, which can be probable matches. */
+  withTimes(folder: Folder): StoredFile[] {
+    return this.files(
+      `SELECT * FROM file WHERE drive_id = ? AND path >= ? AND path < ?
+        AND (captured_at IS NOT NULL OR recorded_at IS NOT NULL)`,
+      folder.driveId,
+      ...below(folder.path),
+    );
+  }
+
+  decisions(): StoredDecision[] {
+    const rows = this.db.prepare('SELECT * FROM decision').all() as unknown as {
+      phone_file: string;
       drive_id: string;
       path: string;
       size: number;
       modified: number;
-      hash: string | null;
-      unread: UnreadReason | null;
-      seen_at: number;
+      decision: Decision;
     }[];
     return rows.map((row) => ({
+      phoneFile: row.phone_file,
       driveId: row.drive_id,
       path: row.path,
       size: row.size,
       modified: row.modified,
-      hash: row.hash,
-      unread: row.unread,
-      seenAt: row.seen_at,
+      decision: row.decision,
     }));
+  }
+
+  /** Null removes the answer. */
+  saveDecision(answer: Omit<StoredDecision, 'decision'>, decision: Decision | null) {
+    const key = [answer.phoneFile, answer.driveId, answer.path];
+    if (decision === null) {
+      this.db
+        .prepare('DELETE FROM decision WHERE phone_file = ? AND drive_id = ? AND path = ?')
+        .run(...key);
+      return;
+    }
+    this.db
+      .prepare(
+        `INSERT INTO decision VALUES (?, ?, ?, ?, ?, ?)
+          ON CONFLICT DO UPDATE SET size = excluded.size, modified = excluded.modified,
+            decision = excluded.decision`,
+      )
+      .run(...key, answer.size, answer.modified, decision);
+  }
+
+  private files(sql: string, ...values: (string | number)[]): StoredFile[] {
+    const rows = this.db.prepare(sql).all(...values) as unknown as Row[];
+    return rows.map(toStoredFile);
   }
 
   saveHash({ driveId, path }: StoredFile, hash: string) {

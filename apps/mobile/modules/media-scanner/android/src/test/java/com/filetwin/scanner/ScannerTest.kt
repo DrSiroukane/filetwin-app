@@ -101,7 +101,7 @@ class ScannerTest {
     val folder = File(output, "full").apply { deleteRecursively(); mkdirs() }
     val header = ReportHeader("mobile/test", "Test phone", "2026-12-17T18:00:00Z", listOf("DCIM"), true, false)
     val files = generateSequence(0) { it + 1 }.take(50_000).map {
-      MediaRecord("v", "$it.jpg", 1, null, null, sha256("$it".byteInputStream()).hash, null, null, 0, 0, 0)
+      MediaRecord("v", "$it.jpg", 1, null, null, sha256("$it".byteInputStream()).hash, null, null, null, 0, 0, 0)
     }
     val error = assertThrows(IOException::class.java) {
       createReportFile(File(folder, "a.filetwin.gz"), header, files) { file ->
@@ -147,14 +147,14 @@ class ScannerTest {
     val header = ReportHeader("mobile/test", "Test phone", "2026-12-17T18:00:00Z", listOf("DCIM"), true, false)
     fun record(path: String, hash: String?, unread: String?, size: Long = 10) = MediaRecord(
       "external_primary", path, size, "2026-05-02T10:11:12Z", "image/jpeg", hash, unread,
-      "2026-05-02T10:11:12", 4000, 3000, 0,
+      "2026-05-02T10:11:12.345", null, 4000, 3000, 0,
     )
     val files = sequenceOf(
       record("DCIM/été صورة 😀.jpg", "a".repeat(64), null, size = 5_000_000_000),
       record("DCIM/line\nbreak \"quote\" \\ </script>.jpg", "b".repeat(64), null),
       record("DCIM/unread.jpg", null, Unread.READ_ERROR.code),
       record("DCIM/not-reached.jpg", null, null),
-      MediaRecord("sd-1", "a.mp4", 0, null, null, null, Unread.EMPTY.code, null, 0, 0, 0),
+      MediaRecord("sd-1", "a.mp4", 0, null, null, null, Unread.EMPTY.code, null, "2026-05-02T09:11:12Z", 0, 0, 0),
     )
     File(output, "kotlin.filetwin.gz").outputStream().use { writeReport(it, header, files) }
   }
