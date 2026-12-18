@@ -8,6 +8,7 @@ export default defineConfig({
       'test/results.test.ts',
       'test/overview.test.ts',
       'test/contrast.test.ts',
+      'test/licences.test.ts',
     ],
   },
 });

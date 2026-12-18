@@ -38,6 +38,8 @@ const password = readFileSync(passwordFile, 'utf8').trim();
 // Starting clean is slow, so it is kept for the APK that goes to a phone.
 const clean = emulator ? '' : ' --clean';
 run(`npx expo prebuild --platform android${clean}`, { env: { ...env, CI: '1' } });
+// The licences shown in the app follow exactly what goes into it (BR-UI-04).
+run('node ../../scripts/licences.mjs mobile');
 // Passed through the environment, so the password doesn't appear in the list of processes.
 gradle([':app:assembleRelease', `-PreactNativeArchitectures=${architecture}`, '--console=plain'], {
   'ORG_GRADLE_PROJECT_android.injected.signing.store.file': keystore,
