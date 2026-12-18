@@ -161,6 +161,11 @@ select {
   justify-content: space-between;
   gap: 8px;
 }
+/* Long paths wrap, so the Remove button stays in view. */
+.folder > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .modes {
   min-width: 0;
   border: 0;

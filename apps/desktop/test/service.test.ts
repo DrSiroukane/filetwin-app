@@ -19,7 +19,7 @@ import type { Database, Folder } from '../src/scanner/database';
 import type { Drive } from '../src/scanner/drives';
 import { cachedDrives, listWindowsDrives } from '../src/scanner/drives';
 import { hashFile } from '../src/scanner/files';
-import { Service } from '../src/scanner/service';
+import { fromFolder, Service } from '../src/scanner/service';
 import type { Details, ResultGroup, State } from '../src/shared/api';
 import { phoneFile, reportBytes, sha256, temporaryFolder } from './helpers';
 import { jpeg, tiff } from './media';
@@ -681,6 +681,15 @@ describe('BR-MATCH-08: probable matches', () => {
   });
 });
 
+describe('fromFolder', () => {
+  it('shows a path from the folder that holds it, and keeps a drive letter', () => {
+    expect(fromFolder('D:\\Backup\\Photos\\a.jpg', ['D:\\Backup\\Photos'])).toBe('Photos\\a.jpg');
+    expect(fromFolder('d:\\backup\\photos\\a.jpg', ['D:\\Backup\\Photos'])).toBe('photos\\a.jpg');
+    expect(fromFolder('E:\\Photos\\a.jpg', ['E:\\'])).toBe('E:\\Photos\\a.jpg');
+    expect(fromFolder('D:\\Backup 2\\a.jpg', ['D:\\Backup'])).toBe('D:\\Backup 2\\a.jpg');
+  });
+});
+
 describe('comparing two places', () => {
   type Direction = 'a' | 'b';
   const sideRows = async (direction: Direction, group: ResultGroup) => {
@@ -692,7 +701,7 @@ describe('comparing two places', () => {
     ).rows;
   };
   const names = async (direction: Direction, group: ResultGroup) =>
-    (await sideRows(direction, group)).map((row) => row.path.slice(disk.root.length + 1));
+    (await sideRows(direction, group)).map((row) => row.path);
 
   async function twoFolders(kinds: Parameters<Service['handle']>[0] | null = null) {
     await service.handle({ type: 'setMode', mode: 'folders' });
@@ -799,12 +808,12 @@ describe('comparing two places', () => {
       disk.path('A\\Backup'),
     ]);
     expect(await names('a', 'identical')).toEqual(['A\\photo.jpg']);
-    expect(await names('b', 'identical')).toEqual(['A\\Backup\\photo.jpg']);
-    expect(await names('b', 'not-found')).toEqual(['A\\Backup\\only in backup.jpg']);
+    expect(await names('b', 'identical')).toEqual(['Backup\\photo.jpg']);
+    expect(await names('b', 'not-found')).toEqual(['Backup\\only in backup.jpg']);
 
     // Searching A again keeps what is known about the left-out folder.
     await compareAll();
-    expect(await names('b', 'identical')).toEqual(['A\\Backup\\photo.jpg']);
+    expect(await names('b', 'identical')).toEqual(['Backup\\photo.jpg']);
   });
 
   it('BR-MATCH-08: suggests a smaller version on the other side, and remembers the answer', async () => {

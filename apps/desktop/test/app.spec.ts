@@ -256,6 +256,11 @@ test('compares two folders in both directions, with the chosen kinds', async () 
   await expect(page.getByRole('tab', { name: 'Not found' })).toContainText('1');
   await expect(page.getByText(`Searched: ${disk.path('Side B')}`)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Save for phone' })).toBeHidden();
+  // Each file is shown from its side's folder, and long paths don't widen the side panel.
+  await expect(page.getByRole('button', { name: /^Side A\\only here\.jpg/ })).toBeVisible();
+  expect(
+    await page.locator('.setup').evaluate((setup) => setup.scrollWidth - setup.clientWidth),
+  ).toBe(0);
   await picture('6-two-folders');
 
   await page.getByRole('tab', { name: 'Probably the same' }).click();

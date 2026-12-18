@@ -65,6 +65,8 @@ interface Part {
   searched: string[];
   /** For two places: the file of each match. */
   sources?: Copy[];
+  /** For two places: this side's folders. */
+  roots?: string[];
 }
 
 /** Identifies a phone file in the user's answers: the same path with other content is another file. */
@@ -633,7 +635,9 @@ export class Service {
     const part = (direction: 'a' | 'b', start: number, other: Side<Copy>): Part => {
       const { matches, totals, sources } = direction === 'a' ? a : b;
       const searched = [...other.scope];
-      return { direction, start, matches, totals, complete: other.complete, searched, sources };
+      const roots = [...(direction === 'a' ? sides.a : sides.b).scope];
+      const complete = other.complete;
+      return { direction, start, matches, totals, complete, searched, sources, roots };
     };
     this.parts = [part('a', 0, sides.b), part('b', a.matches.length, sides.a)];
   }
@@ -668,7 +672,7 @@ export class Service {
       bytes,
       rows: matches
         .slice(offset, offset + limit)
-        .map((i) => toRow(part.matches[i] as Match<Copy>, part.start + i, this.mode)),
+        .map((i) => toRow(part.matches[i] as Match<Copy>, part.start + i, this.mode, part)),
     };
   }
 
@@ -840,16 +844,34 @@ const filesOf = (match: Match<Copy>): Copy[] => {
   return [];
 };
 
-function toRow(match: Match<Copy>, index: number, mode: Mode): Row {
-  const { path, size, modifiedAt } = match.file;
+/**
+ * A path from the folder that holds it, such as "Photos\2026\a.jpg" for "D:\Backup\Photos". A list
+ * of long paths that all start the same way is hard to read. The details still show the full path.
+ */
+export function fromFolder(path: string, roots: readonly string[] = []): string {
+  const lower = path.toLowerCase();
+  for (const root of roots) {
+    const base = root.endsWith('\\') ? root : `${root}\\`;
+    if (!lower.startsWith(base.toLowerCase())) continue;
+    // A drive keeps its letter: "E:\Photos\a.jpg".
+    return root.endsWith('\\') ? path : path.slice(root.lastIndexOf('\\') + 1);
+  }
+  return path;
+}
+
+function toRow(match: Match<Copy>, index: number, mode: Mode, part: Part): Row {
+  const { size, modifiedAt } = match.file;
+  const path = fromFolder(match.file.path, part.roots);
   const copies = match.result === 'not-checked' ? [] : filesOf(match);
+  const first =
+    copies[0] && (part.roots ? fromFolder(copies[0].path, part.searched) : copies[0].path);
   const confirmed = match.result === 'probable' && match.suggestions[0]?.decision === 'same';
   const note =
     match.result === 'not-checked'
       ? explain(match.doubt, mode)
       : match.result === 'probable'
-        ? `${confirmed ? 'You said it is the same' : 'Probably'}: ${copies[0]?.path}`
-        : (copies[0]?.path ?? '');
+        ? `${confirmed ? 'You said it is the same' : 'Probably'}: ${first}`
+        : (first ?? '');
   return { index, path, size, modifiedAt, note, copies: copies.length };
 }
 
