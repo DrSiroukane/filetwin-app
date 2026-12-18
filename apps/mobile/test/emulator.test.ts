@@ -317,6 +317,19 @@ describe('results from the computer', () => {
     await tap('Close');
   });
 
+  it('closes the details when dragged down, and not after a short drag', async () => {
+    await tap(/large\.mp4/);
+    await waitFor('D:\\Copies\\large.mp4');
+    const handle = await waitFor('Drag down to close');
+    const at = `${Math.round(handle.x)} ${Math.round(handle.y)}`;
+    shell(`input swipe ${at} ${Math.round(handle.x)} ${Math.round(handle.y + 80)} 400`);
+    await sleep(1000);
+    await waitFor('D:\\Copies\\large.mp4', 2);
+    shell(`input swipe ${at} ${Math.round(handle.x)} ${Math.round(handle.y + 900)} 300`);
+    await sleep(1000);
+    expect(screen().some((node) => node.text === 'D:\\Copies\\large.mp4')).toBe(false);
+  });
+
   it('shows a probable version, with its reasons', async () => {
     await sleep(1000);
     await tap('Back');
@@ -542,6 +555,30 @@ it('BR-SCAN-06: says so when only some photos are shared', async () => {
   expect(header.partialAccess).toBe(true);
 });
 
+describe('settings', () => {
+  it('BR-UI-03: clears temporary files after asking, and keeps reports in Downloads', async () => {
+    shell(`am force-stop ${APP}`);
+    open();
+    await waitFor('FileTwin');
+    shell(`rm -rf ${REPORTS}`);
+    await tap('Save to Downloads');
+    // The snackbar, which goes away by itself.
+    await waitFor(/^Saved as Download\/FileTwin\//);
+    await tap('Settings');
+    await waitForAnywhere(/^Temporary files: (?!None)/);
+    await tap('Clear temporary files');
+    await tap(/^cancel$/i);
+    await waitForAnywhere(/^Temporary files: (?!None)/);
+    await tap('Clear temporary files');
+    await tap(/^clear$/i);
+    await waitForAnywhere('Temporary files: None');
+    // BR-SAFE-01: the saved report is the user's.
+    expect(shell(`ls ${REPORTS}`).trim()).toMatch(/\.filetwin\.gz$/);
+    await tap('Back');
+    await waitFor('FileTwin');
+  });
+});
+
 describe('appearance', () => {
   /** The page beside the cards, halfway down the screen. */
   const dark = () => pixel(8, 1200).reduce((sum, value) => sum + value, 0) < 150;
@@ -561,11 +598,13 @@ describe('appearance', () => {
     await restart();
     await until(false);
 
+    await tap('Settings');
     await tap('Dark');
     await until(true);
     await restart();
     await until(true);
 
+    await tap('Settings');
     await tap('Auto');
     await until(false);
     // Android switches while the app is open.

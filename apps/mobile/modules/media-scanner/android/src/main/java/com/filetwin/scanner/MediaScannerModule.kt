@@ -1,7 +1,11 @@
 package com.filetwin.scanner
 
+import android.app.NotificationManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import android.os.Environment
 import android.os.StatFs
 import expo.modules.kotlin.exception.Exceptions
@@ -55,6 +59,23 @@ class MediaScannerModule : Module() {
     AsyncFunction("keepResults") { results.keepCandidate() }
     AsyncFunction("discardResults") { results.discardCandidate() }
 
+    // Settings. Clearing only ever touches FileTwin's own data (BR-SAFE-01).
+    AsyncFunction("getStorage") { storage() }
+    AsyncFunction("forgetHashes") { scanner.forgetHashes() }
+    AsyncFunction("removeResults") { results.remove() }
+    AsyncFunction("clearTemporaryFiles") { TemporaryFiles.clear(context.cacheDir) }
+    Function("getAppInfo") { appInfo() }
+    Function("notificationsEnabled") {
+      context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+    }
+    Function("openNotificationSettings") {
+      context.startActivity(
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+          .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+      )
+    }
+
     // Synchronous, so the app starts in the right mode.
     Function("getAppearance") { appearance.get() }
     Function("setAppearance") { value: String -> appearance.set(value) }
@@ -71,6 +92,31 @@ class MediaScannerModule : Module() {
     Function("showInGallery") { volume: String, id: Long, isVideo: Boolean ->
       scanner.library.show(volume, id, isVideo)
     }
+  }
+
+  private val context: Context get() = checkNotNull(appContext.reactContext)
+
+  private fun storage(): Map<String, Any> {
+    val database = context.getDatabasePath("scan.db")
+    val (files, hashed) = scanner.counts()
+    return mapOf(
+      "databaseBytes" to (database.length() + File("${database.path}-wal").length()).toDouble(),
+      "files" to files.toDouble(),
+      "hashed" to hashed.toDouble(),
+      "resultsBytes" to results.bytes.toDouble(),
+      "temporaryBytes" to TemporaryFiles.size(context.cacheDir).toDouble(),
+    )
+  }
+
+  private fun appInfo(): Map<String, Any> {
+    val info = context.packageManager.getPackageInfo(context.packageName, 0)
+    return mapOf(
+      "version" to (info.versionName ?: ""),
+      "build" to info.longVersionCode.toDouble(),
+      "android" to Build.VERSION.RELEASE,
+      "sdk" to Build.VERSION.SDK_INT,
+      "device" to "${Build.MANUFACTURER} ${Build.MODEL}",
+    )
   }
 
   /** A file that another app opened or shared with this one. Returned only once. */

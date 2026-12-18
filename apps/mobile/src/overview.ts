@@ -1,7 +1,7 @@
 import type { ResultRecord } from '@filetwin/core';
 import type { ListedFile } from '../modules/media-scanner';
 
-const LABELS: Record<ResultRecord['result'], string> = {
+export const LABELS: Record<ResultRecord['result'], string> = {
   identical: 'Identical copy on the computer',
   probable: 'Probably another version on the computer',
   'not-found': 'Not found on the computer',
@@ -15,8 +15,8 @@ const LABELS: Record<ResultRecord['result'], string> = {
 export function labelFiles(
   files: ListedFile[],
   records: ResultRecord[] | undefined,
-): Map<string, string> {
-  const labels = new Map<string, string>();
+): Map<string, ResultRecord['result']> {
+  const labels = new Map<string, ResultRecord['result']>();
   if (!records) return labels;
   const byPath = new Map(records.map((record) => [`${record.volume}\n${record.path}`, record]));
   for (const file of files) {
@@ -25,7 +25,7 @@ export function labelFiles(
     if (!record || record.size !== file.size) continue;
     const scanned = record.modifiedAt && Math.floor(Date.parse(record.modifiedAt) / 1000);
     if (scanned !== undefined && scanned !== file.modified) continue;
-    labels.set(key, LABELS[record.result]);
+    labels.set(key, record.result);
   }
   return labels;
 }

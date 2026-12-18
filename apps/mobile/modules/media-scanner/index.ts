@@ -70,6 +70,23 @@ export interface Overview {
   largest: ListedFile[];
 }
 
+export interface Storage {
+  databaseBytes: number;
+  files: number;
+  hashed: number;
+  resultsBytes: number;
+  temporaryBytes: number;
+}
+
+export interface AppInfo {
+  version: string;
+  build: number;
+  android: string;
+  sdk: number;
+  /** Such as "samsung SM-S926B". */
+  device: string;
+}
+
 declare class MediaScanner extends NativeModule<{
   change(event: Pick<Status, 'progress'>): void;
 }> {
@@ -100,6 +117,17 @@ declare class MediaScanner extends NativeModule<{
   /** A small JPEG as a data address, or null if there is none. */
   getThumbnail(volume: string, id: number, isVideo: boolean): Promise<string | null>;
   showInGallery(volume: string, id: number, isVideo: boolean): void;
+
+  /** What FileTwin keeps on the phone. Sizes in bytes. */
+  getStorage(): Promise<Storage>;
+  /** The next scan reads every file again. Refused while a scan runs. */
+  forgetHashes(): Promise<void>;
+  removeResults(): Promise<void>;
+  /** Report copies made for saving or sharing. Reports in Downloads stay. */
+  clearTemporaryFiles(): Promise<void>;
+  getAppInfo(): AppInfo;
+  notificationsEnabled(): boolean;
+  openNotificationSettings(): void;
 
   /** "auto", "light" or "dark". */
   getAppearance(): string;

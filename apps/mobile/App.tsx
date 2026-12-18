@@ -1,23 +1,54 @@
 import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, ScrollView, StatusBar, StyleSheet, View } from 'react-native';
 import { AccessCard } from './src/AccessCard';
-import { AppearanceCard } from './src/AppearanceCard';
+import { LicencesScreen } from './src/LicencesScreen';
 import { OverviewScreen } from './src/OverviewScreen';
 import { ReportCard } from './src/ReportCard';
 import { ResultsCard } from './src/ResultsCard';
 import { ResultsScreen } from './src/ResultsScreen';
 import { ScanCard } from './src/ScanCard';
+import { SettingsScreen } from './src/SettingsScreen';
 import { formatBytes, formatFiles } from './src/text';
-import { Body, Button, Card, Row, themed, useColors } from './src/ui';
+import {
+  Body,
+  Button,
+  Card,
+  IconButton,
+  Row,
+  SnackbarProvider,
+  TopBar,
+  themed,
+  useColors,
+} from './src/ui';
 import { useOverview } from './src/useOverview';
 import { useResults } from './src/useResults';
 import { useScanner } from './src/useScanner';
 
 export default function App() {
+  return (
+    <SnackbarProvider>
+      <Screens />
+    </SnackbarProvider>
+  );
+}
+
+function Screens() {
   const styles = useStyles();
   const colors = useColors();
   const { status, refresh } = useScanner();
-  const { results, busy, error, opened, choose } = useResults();
+  const { results, busy, error, opened, choose, forget } = useResults();
+  const [showSettings, setShowSettings] = useState(false);
+  const [showLicences, setShowLicences] = useState(false);
+  // Android's back gesture leaves Licences, then Settings.
+  useEffect(() => {
+    if (!showSettings) return;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (showLicences) setShowLicences(false);
+      else setShowSettings(false);
+      return true;
+    });
+    return () => back.remove();
+  }, [showSettings, showLicences]);
   const [showResults, setShowResults] = useState(false);
   const [showOverview, setShowOverview] = useState(false);
   const closeOverview = useCallback(() => setShowOverview(false), []);
@@ -46,6 +77,24 @@ export default function App() {
     />
   );
 
+  if (showSettings) {
+    return (
+      <View style={styles.page}>
+        <StatusBar barStyle={colors.statusBar} />
+        {showLicences ? (
+          <LicencesScreen onClose={() => setShowLicences(false)} />
+        ) : (
+          <SettingsScreen
+            status={status}
+            resultFiles={results ? results.records.length : null}
+            onForgetResults={forget}
+            onLicences={() => setShowLicences(true)}
+            onClose={() => setShowSettings(false)}
+          />
+        )}
+      </View>
+    );
+  }
   if (showOverview && overview) {
     return (
       <View style={styles.page}>
@@ -65,10 +114,10 @@ export default function App() {
   return (
     <View style={styles.page}>
       <StatusBar barStyle={colors.statusBar} />
+      <TopBar title="FileTwin">
+        <IconButton label="Settings" glyph={'\u2699\uFE0F'} onPress={() => setShowSettings(true)} />
+      </TopBar>
       <ScrollView ref={scroller} contentContainerStyle={styles.content}>
-        <Text accessibilityRole="header" style={styles.name}>
-          FileTwin
-        </Text>
         {status && (
           <>
             <AccessCard status={status} onAnswer={refresh} />
@@ -100,7 +149,6 @@ export default function App() {
             {!urgent && resultsCard}
           </>
         )}
-        <AppearanceCard />
       </ScrollView>
     </View>
   );
@@ -111,6 +159,5 @@ const useStyles = themed((colors) =>
     page: { flex: 1, backgroundColor: colors.page, paddingTop: StatusBar.currentHeight },
     // The bottom space keeps the last button above Android's navigation bar.
     content: { padding: 16, paddingBottom: 72, gap: 16 },
-    name: { fontSize: 28, fontWeight: '700', color: colors.text, paddingHorizontal: 4 },
   }),
 );

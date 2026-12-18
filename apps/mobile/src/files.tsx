@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import MediaScanner from '../modules/media-scanner';
 import { formatBytes } from './text';
-import { themed } from './ui';
+import { Badge, type BadgeTone, themed } from './ui';
 
 export const ROW_HEIGHT = 76;
 
@@ -44,10 +44,12 @@ interface FileRowProps extends FileProps {
   size: number;
   /** Shown under the name, instead of the folder. */
   note?: string | undefined;
+  /** What the computer's results say about the file. */
+  badge?: { text: string; tone: BadgeTone } | undefined;
   onPress: () => void;
 }
 
-export function FileRow({ path, size, note, onPress, ...file }: FileRowProps) {
+export function FileRow({ path, size, note, badge, onPress, ...file }: FileRowProps) {
   const styles = useStyles();
   return (
     <Pressable
@@ -60,9 +62,13 @@ export function FileRow({ path, size, note, onPress, ...file }: FileRowProps) {
         <Text numberOfLines={1} style={styles.name}>
           {nameOf(path)}
         </Text>
-        <Text numberOfLines={1} style={styles.detail}>
-          {note ?? folderOf(path)}
-        </Text>
+        {badge ? (
+          <Badge text={badge.text} tone={badge.tone} />
+        ) : (
+          <Text numberOfLines={1} style={styles.detail}>
+            {note ?? folderOf(path)}
+          </Text>
+        )}
       </View>
       <Text style={styles.size}>{formatBytes(size)}</Text>
     </Pressable>

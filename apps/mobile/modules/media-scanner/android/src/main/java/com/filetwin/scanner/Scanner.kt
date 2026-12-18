@@ -54,6 +54,15 @@ internal class Scanner private constructor(context: Context) {
   val mediaAccess get() = library.mediaAccess
   val locationAccess get() = library.locationAccess
 
+  /** So that the next scan reads every file again. Not while a scan runs. */
+  fun forgetHashes() {
+    check(progress == null) { "A scan is running" }
+    database.forgetHashes()
+    changed()
+  }
+
+  fun counts() = database.counts()
+
   /** Listeners run on the scanning thread, at most a few times per second. */
   fun addListener(listener: () -> Unit) = listeners.add(listener)
   fun removeListener(listener: () -> Unit) = listeners.remove(listener)

@@ -65,6 +65,13 @@ internal class ScanDatabase(context: Context) : SQLiteOpenHelper(context, "scan.
 
   fun forgetHashes() = writableDatabase.execSQL("UPDATE media SET hash = NULL")
 
+  /** Photos and videos listed, and those of them read. */
+  fun counts(): Pair<Long, Long> =
+    readableDatabase.rawQuery("SELECT count(*), count(hash) FROM media", null).use {
+      it.moveToFirst()
+      it.getLong(0) to it.getLong(1)
+    }
+
   /** Replaces the list, keeping the hash of each file that looks unchanged (BR-SCAN-04). */
   fun replaceList(scan: Long, list: ((ListedMedia) -> Unit) -> Unit) {
     val db = writableDatabase

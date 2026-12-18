@@ -3,9 +3,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { BackHandler, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import MediaScanner, { type Overview } from '../modules/media-scanner';
 import { FileRow, ROW_HEIGHT } from './files';
-import { labelFiles, share } from './overview';
+import { LABELS, labelFiles, share } from './overview';
 import { formatBytes, formatFiles, messageOf } from './text';
-import { Body, themed } from './ui';
+import { Body, TopBar, themed } from './ui';
 
 type Tab = 'largest' | 'folders' | 'years';
 const TABS: [Tab, string][] = [
@@ -46,6 +46,16 @@ function Bar({
   );
 }
 
+const TONES = {
+  identical: 'success',
+  probable: 'accent',
+  'not-found': 'warning',
+  'not-checked': 'muted',
+} as const;
+
+const badgeOf = (result: ResultRecord['result'] | undefined) =>
+  result && { text: LABELS[result], tone: TONES[result] };
+
 interface OverviewScreenProps {
   overview: Overview;
   /** The last results from the computer, to say which large files have a copy. */
@@ -84,13 +94,8 @@ export function OverviewScreen({ overview, records, onClose }: OverviewScreenPro
 
   return (
     <View style={styles.screen}>
+      <TopBar title="What takes space" onBack={onClose} />
       <View style={styles.heading}>
-        <Pressable accessibilityRole="button" onPress={onClose} hitSlop={12}>
-          <Text style={styles.link}>Back</Text>
-        </Pressable>
-        <Text accessibilityRole="header" style={styles.title}>
-          What takes space
-        </Text>
         <Body tone="muted">Photos and videos only. Tap a file to open it in your gallery.</Body>
         {error && <Body tone="error">{error}</Body>}
       </View>
@@ -117,7 +122,7 @@ export function OverviewScreen({ overview, records, onClose }: OverviewScreenPro
           renderItem={({ item }) => (
             <FileRow
               {...item}
-              note={labels.get(`${item.volume}\n${item.path}`)}
+              badge={badgeOf(labels.get(`${item.volume}\n${item.path}`))}
               onPress={() => show(item.volume, item.id, item.isVideo)}
             />
           )}

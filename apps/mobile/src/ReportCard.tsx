@@ -3,17 +3,16 @@ import { useState } from 'react';
 import MediaScanner, { type Status } from '../modules/media-scanner';
 import { version } from '../package.json';
 import { messageOf } from './text';
-import { Body, Button, Card, Notice, Success } from './ui';
+import { Body, Button, Card, Notice, useSnackbar } from './ui';
 
 export function ReportCard({ status }: { status: Status }) {
   const [busy, setBusy] = useState(false);
-  const [savedAs, setSavedAs] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const snackbar = useSnackbar();
   if (!status.lastScan || status.progress) return null;
 
   const withReport = (use: (uri: string) => Promise<void>) => async () => {
     setBusy(true);
-    setSavedAs(null);
     setError(null);
     try {
       await use(await MediaScanner.createReport(version));
@@ -23,6 +22,10 @@ export function ReportCard({ status }: { status: Status }) {
       setBusy(false);
     }
   };
+
+  const share = withReport((uri) =>
+    Sharing.shareAsync(uri, { mimeType: 'application/gzip', dialogTitle: 'Share report' }),
+  );
 
   return (
     <Card title="Report">
@@ -35,22 +38,16 @@ export function ReportCard({ status }: { status: Status }) {
       {!status.lastScan.complete && (
         <Notice>The scan didn't finish, so the report will be marked as incomplete.</Notice>
       )}
-      {/* Beside the buttons, because anything lower could be off the screen. */}
-      {savedAs && <Success>Saved as {savedAs}</Success>}
       {error && <Body tone="error">The report couldn't be created: {error}</Body>}
       <Button
         label="Save to Downloads"
         disabled={busy}
-        onPress={withReport(async (uri) => setSavedAs(await MediaScanner.saveToDownloads(uri)))}
+        onPress={withReport(async (uri) => {
+          const savedAs = await MediaScanner.saveToDownloads(uri);
+          snackbar(`Saved as ${savedAs}`, { label: 'Share', run: share });
+        })}
       />
-      <Button
-        label="Share"
-        secondary
-        disabled={busy}
-        onPress={withReport((uri) =>
-          Sharing.shareAsync(uri, { mimeType: 'application/gzip', dialogTitle: 'Share report' }),
-        )}
-      />
+      <Button label="Share" secondary disabled={busy} onPress={share} />
     </Card>
   );
 }

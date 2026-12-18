@@ -198,7 +198,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   for (const app of process.argv[2] ? [process.argv[2]] : Object.keys(APPS)) {
     const list = collect(app);
     const output = join(root, APPS[app].output);
-    writeFileSync(output, `${JSON.stringify(list, null, 1)}\n`);
+    writeFileSync(output, `${JSON.stringify(list, null, 2)}\n`);
     const size = Math.round(statSync(output).size / 1024);
     const missing = list.filter((entry) => !entry.text).length;
     console.log(

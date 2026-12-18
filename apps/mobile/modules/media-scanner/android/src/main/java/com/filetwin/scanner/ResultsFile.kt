@@ -21,6 +21,14 @@ internal class ResultsFile(private val context: Context) {
   private var reader: Reader? = null
 
   val exists get() = kept.exists()
+  val bytes get() = kept.length()
+
+  /** Forgets the computer's results. The file the computer saved stays wherever it is. */
+  fun remove() {
+    close()
+    kept.delete()
+    candidate.delete()
+  }
 
   fun importCandidate(uri: Uri) {
     val input = context.contentResolver.openInputStream(uri) ?: throw FileNotFoundException("No file")

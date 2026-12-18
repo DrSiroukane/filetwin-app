@@ -86,5 +86,11 @@ export function useResults() {
     return () => visible.remove();
   }, [open, work]);
 
-  return { results, busy, error, opened, choose };
+  /** Forgets the computer's results. The file it saved stays where it is. */
+  const forget = useCallback(async () => {
+    await MediaScanner.removeResults();
+    setResults(null);
+  }, []);
+
+  return { results, busy, error, opened, choose, forget };
 }

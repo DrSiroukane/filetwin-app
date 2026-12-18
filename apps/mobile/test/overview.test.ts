@@ -37,8 +37,8 @@ it('labels large files with the result, if it still applies', () => {
     ],
   );
   expect([...labels]).toEqual([
-    ['external_primary\na.jpg', 'Identical copy on the computer'],
-    ['external_primary\nb.jpg', 'Not found on the computer'],
+    ['external_primary\na.jpg', 'identical'],
+    ['external_primary\nb.jpg', 'not-found'],
   ]);
   expect(labelFiles(files, undefined).size).toBe(0);
 });

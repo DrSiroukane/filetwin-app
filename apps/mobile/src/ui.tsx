@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import { type Palette, palettes } from './palette';
 
@@ -121,9 +121,178 @@ export function Button({
   );
 }
 
+interface SnackbarAction {
+  label: string;
+  run: () => void;
+}
+type ShowSnackbar = (text: string, action?: SnackbarAction) => void;
+const SnackbarContext = createContext<ShowSnackbar>(() => {});
+
+/** Says that something was done, then goes away by itself, as dyk.si advises. */
+export const useSnackbar = () => useContext(SnackbarContext);
+
+const SNACKBAR_TIME = 6000;
+
+export function SnackbarProvider({ children }: { children: ReactNode }) {
+  const styles = useStyles();
+  const [message, setMessage] = useState<{
+    id: number;
+    text: string;
+    action?: SnackbarAction | undefined;
+  } | null>(null);
+  const show = useCallback<ShowSnackbar>(
+    (text, action) => setMessage({ id: Date.now(), text, action }),
+    [],
+  );
+  useEffect(() => {
+    if (!message) return;
+    const timer = setTimeout(() => setMessage(null), SNACKBAR_TIME);
+    return () => clearTimeout(timer);
+  }, [message]);
+  return (
+    <SnackbarContext.Provider value={show}>
+      <View style={styles.fill}>
+        {children}
+        {message && (
+          <View key={message.id} style={styles.snackbar} accessibilityLiveRegion="polite">
+            <Text style={styles.snackbarText}>{message.text}</Text>
+            {message.action && (
+              <Pressable
+                accessibilityRole="button"
+                hitSlop={8}
+                onPress={() => {
+                  message.action?.run();
+                  setMessage(null);
+                }}
+              >
+                <Text style={styles.snackbarAction}>{message.action.label}</Text>
+              </Pressable>
+            )}
+          </View>
+        )}
+      </View>
+    </SnackbarContext.Provider>
+  );
+}
+
+export type BadgeTone = 'success' | 'accent' | 'warning' | 'muted';
+
+/** A short coloured label, quicker to read than a sentence. */
+export function Badge({ text, tone }: { text: string; tone: BadgeTone }) {
+  const styles = useStyles();
+  const colors = useColors();
+  const [color, background] = {
+    success: [colors.success, colors.successPage],
+    accent: [colors.accent, colors.accentPage],
+    warning: [colors.warning, colors.warningPage],
+    muted: [colors.muted, colors.page],
+  }[tone];
+  return (
+    <Text numberOfLines={1} style={[styles.badge, { color, backgroundColor: background }]}>
+      {text}
+    </Text>
+  );
+}
+
+interface TopBarProps {
+  title: string;
+  /** Shows a back arrow. Android's back gesture does the same. */
+  onBack?: () => void;
+  /** Buttons at the end of the bar, such as Settings. */
+  children?: ReactNode;
+}
+
+/** The bar at the top of every screen, as Android apps have. */
+export function TopBar({ title, onBack, children }: TopBarProps) {
+  const styles = useStyles();
+  return (
+    <View style={styles.topBar}>
+      {onBack && <IconButton label="Back" glyph="←" onPress={onBack} />}
+      <Text accessibilityRole="header" numberOfLines={1} style={styles.barTitle}>
+        {title}
+      </Text>
+      {children}
+    </View>
+  );
+}
+
+/** A round button with a symbol, and a label for screen readers. */
+export function IconButton({
+  label,
+  glyph,
+  onPress,
+}: {
+  label: string;
+  glyph: string;
+  onPress: () => void;
+}) {
+  const styles = useStyles();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      hitSlop={8}
+      style={({ pressed }) => [styles.icon, pressed && styles.iconPressed]}
+    >
+      <Text style={styles.glyph}>{glyph}</Text>
+    </Pressable>
+  );
+}
+
 const useStyles = themed((colors) =>
   StyleSheet.create({
     card: { backgroundColor: colors.card, borderRadius: 16, padding: 20, gap: 12 },
+    topBar: {
+      minHeight: 56,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: 8,
+    },
+    barTitle: {
+      flex: 1,
+      paddingHorizontal: 8,
+      fontSize: 22,
+      fontWeight: '700',
+      color: colors.text,
+    },
+    icon: {
+      width: 48,
+      height: 48,
+      borderRadius: 24,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    iconPressed: { backgroundColor: colors.accentPage },
+    fill: { flex: 1 },
+    snackbar: {
+      position: 'absolute',
+      left: 16,
+      right: 16,
+      // Above Android's navigation bar.
+      bottom: 56,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 16,
+      paddingHorizontal: 16,
+      paddingVertical: 14,
+      borderRadius: 10,
+      backgroundColor: colors.text,
+      elevation: 6,
+    },
+    snackbarText: { flex: 1, fontSize: 15, lineHeight: 21, color: colors.page },
+    snackbarAction: { fontSize: 15, fontWeight: '700', color: colors.page },
+    badge: {
+      alignSelf: 'flex-start',
+      overflow: 'hidden',
+      paddingHorizontal: 8,
+      paddingVertical: 1,
+      borderRadius: 999,
+      fontSize: 12,
+      fontWeight: '600',
+    },
+    glyph: { fontSize: 24, color: colors.text },
     title: { fontSize: 18, fontWeight: '600', color: colors.text },
     body: { fontSize: 15, lineHeight: 22 },
     notice: { backgroundColor: colors.warningPage, borderRadius: 10, padding: 12 },

@@ -1,13 +1,16 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Animated,
   AppState,
   BackHandler,
   FlatList,
   Modal,
+  PanResponder,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import MediaScanner, { type CurrentFiles } from '../modules/media-scanner';
@@ -24,7 +27,7 @@ import {
   select,
 } from './results';
 import { formatBytes, formatCount, formatDate, formatFiles, messageOf } from './text';
-import { Body, Button, Notice, themed } from './ui';
+import { Body, Button, Notice, TopBar, themed } from './ui';
 
 const LABELS: Record<Group, string> = {
   identical: 'Identical',
@@ -46,9 +49,35 @@ const EXPLANATIONS: Record<Group, string> = {
 
 const dateOf = (time: string) => formatDate(Date.parse(time));
 
+/** How far the sheet must be dragged down to close. Less, and it springs back. */
+const CLOSE_DISTANCE = 120;
+
 function Details({ item, onClose }: { item: Item; onClose: () => void }) {
   const styles = useStyles();
   const [error, setError] = useState<string | null>(null);
+  const { height } = useWindowDimensions();
+  const offset = useRef(new Animated.Value(height)).current;
+  useEffect(() => {
+    Animated.spring(offset, { toValue: 0, bounciness: 0, useNativeDriver: true }).start();
+  }, [offset]);
+  const close = useCallback(
+    () =>
+      Animated.timing(offset, { toValue: height, duration: 180, useNativeDriver: true }).start(() =>
+        onClose(),
+      ),
+    [offset, height, onClose],
+  );
+  const drag = useMemo(() => {
+    const back = () => Animated.spring(offset, { toValue: 0, useNativeDriver: true }).start();
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (_, move) => move.dy > 4,
+      onPanResponderMove: (_, move) => offset.setValue(Math.max(0, move.dy)),
+      onPanResponderRelease: (_, move) =>
+        move.dy > CLOSE_DISTANCE || move.vy > 1.2 ? close() : back(),
+      onPanResponderTerminate: back,
+    });
+  }, [offset, close]);
   const { record, id, isVideo, group } = item;
   const show = () => {
     try {
@@ -58,9 +87,18 @@ function Details({ item, onClose }: { item: Item; onClose: () => void }) {
     }
   };
   return (
-    <Modal transparent animationType="fade" onRequestClose={onClose}>
+    <Modal transparent animationType="fade" onRequestClose={close}>
       <View style={styles.backdrop}>
-        <View style={styles.sheet}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={close} accessible={false} />
+        <Animated.View style={[styles.sheet, { transform: [{ translateY: offset }] }]}>
+          <View
+            {...drag.panHandlers}
+            style={styles.handleArea}
+            accessible
+            accessibilityLabel="Drag down to close"
+          >
+            <View style={styles.handle} />
+          </View>
           <ScrollView contentContainerStyle={styles.sheetContent}>
             <Text accessibilityRole="header" style={styles.sheetTitle}>
               {nameOf(record.path)}
@@ -96,9 +134,9 @@ function Details({ item, onClose }: { item: Item; onClose: () => void }) {
               ))}
             {error && <Body tone="error">{error}</Body>}
             <Button label="Open in gallery" onPress={show} />
-            <Button label="Close" secondary onPress={onClose} />
+            <Button label="Close" secondary onPress={close} />
           </ScrollView>
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );
@@ -180,14 +218,7 @@ export function ResultsScreen({ results, onClose }: { results: Results; onClose:
 
   return (
     <View style={styles.screen}>
-      <View style={styles.heading}>
-        <Pressable accessibilityRole="button" onPress={onClose} hitSlop={12}>
-          <Text style={styles.link}>Back</Text>
-        </Pressable>
-        <Text accessibilityRole="header" style={styles.title}>
-          Results
-        </Text>
-      </View>
+      <TopBar title="Results" onBack={onClose} />
       <Info results={results} missing={matched?.missing ?? null} />
       {error && (
         <View style={styles.info}>
@@ -284,12 +315,19 @@ const useStyles = themed((colors) =>
     empty: { padding: 32, textAlign: 'center', fontSize: 15, color: colors.muted },
     backdrop: {
       flex: 1,
-      justifyContent: 'center',
-      padding: 20,
+      justifyContent: 'flex-end',
       backgroundColor: 'rgba(0, 0, 0, 0.5)',
     },
-    sheet: { maxHeight: '85%', borderRadius: 16, backgroundColor: colors.card },
-    sheetContent: { padding: 20, gap: 12 },
+    sheet: {
+      maxHeight: '85%',
+      borderTopLeftRadius: 16,
+      borderTopRightRadius: 16,
+      backgroundColor: colors.card,
+    },
+    handleArea: { alignItems: 'center', paddingTop: 12, paddingBottom: 4 },
+    handle: { width: 40, height: 4, borderRadius: 2, backgroundColor: colors.muted },
+    // The bottom space keeps the last button above Android's navigation bar.
+    sheetContent: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 56, gap: 12 },
     sheetTitle: { fontSize: 18, fontWeight: '600', color: colors.text },
     copy: { gap: 2 },
   }),
