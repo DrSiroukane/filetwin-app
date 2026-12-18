@@ -1,3 +1,4 @@
+import { folderTotals } from '@filetwin/core';
 import { ltr } from '@filetwin/i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -16,7 +17,7 @@ import {
 } from 'react-native';
 import MediaScanner, { type CurrentFiles } from '../modules/media-scanner';
 import { FileRow, folderOf, nameOf, ROW_HEIGHT } from './files';
-import { text } from './i18n';
+import { rightToLeft, text } from './i18n';
 import {
   explainClues,
   explainReason,
@@ -157,6 +158,9 @@ export function ResultsScreen({ results, onClose }: { results: Results; onClose:
   const [group, setGroup] = useState<Group>('identical');
   const [sort, setSort] = useState<Sort>('size');
   const [open, setOpen] = useState<Item | null>(null);
+  // By folder, one level: a phone's media sits in a few shallow folders (BR-UI-08).
+  const [view, setView] = useState<'list' | 'folders'>('list');
+  const [folder, setFolder] = useState<string | null>(null);
   const t = text().phone.results;
 
   // Read again on every return, because the user may have removed files in their gallery.
@@ -192,6 +196,15 @@ export function ResultsScreen({ results, onClose }: { results: Results; onClose:
     () => (matched ? select(matched.items, group, sort) : []),
     [matched, group, sort],
   );
+  const folders = useMemo(
+    () =>
+      folderTotals(
+        items.map((item) => ({ path: item.record.path, size: item.record.size, item })),
+        '/',
+      ),
+    [items],
+  );
+  const inFolder = folders.find((candidate) => candidate.path === folder);
   // Groups that are often empty are only shown when they are not.
   const groups = GROUPS.filter(
     (name) => !['changed', 'probable'].includes(name) || matched?.totals[name].files,
@@ -217,7 +230,10 @@ export function ResultsScreen({ results, onClose }: { results: Results; onClose:
                   accessibilityRole="tab"
                   accessibilityState={{ selected: name === group }}
                   accessibilityLabel={t.tab(t.groups[name], files)}
-                  onPress={() => setGroup(name)}
+                  onPress={() => {
+                    setGroup(name);
+                    setFolder(null);
+                  }}
                   style={[styles.tab, name === group && styles.selected]}
                 >
                   <Text style={styles.count}>{formatCount(files)}</Text>
@@ -229,39 +245,97 @@ export function ResultsScreen({ results, onClose }: { results: Results; onClose:
           </View>
           <View style={styles.info}>
             <Body tone="muted">{t.explanations[group]}</Body>
-            <Pressable
-              accessibilityRole="button"
-              hitSlop={8}
-              onPress={() => setSort(sort === 'size' ? 'path' : 'size')}
-            >
-              <Text style={styles.link}>{sort === 'size' ? t.bySize : t.byFolder}</Text>
-            </Pressable>
-          </View>
-          <FlatList
-            key={`${group} ${sort}`}
-            data={items}
-            style={styles.list}
-            contentContainerStyle={styles.listContent}
-            keyExtractor={(item) => item.key}
-            getItemLayout={(_, index) => ({
-              length: ROW_HEIGHT,
-              offset: ROW_HEIGHT * index,
-              index,
-            })}
-            renderItem={({ item }) => (
-              <FileRow
-                volume={item.record.volume}
-                path={item.record.path}
-                size={item.record.size}
-                id={item.id}
-                isVideo={item.isVideo}
-                onPress={() => setOpen(item)}
-              />
+            <View style={styles.switch} accessibilityRole="radiogroup">
+              {(['list', 'folders'] as const).map((option) => (
+                <Pressable
+                  key={option}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: view === option }}
+                  hitSlop={6}
+                  onPress={() => {
+                    setView(option);
+                    setFolder(null);
+                  }}
+                  style={[styles.chip, view === option && styles.chipSelected]}
+                >
+                  <Text style={[styles.chipText, view === option && styles.chipTextSelected]}>
+                    {t.view[option]}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            {view === 'list' && (
+              <Pressable
+                accessibilityRole="button"
+                hitSlop={8}
+                onPress={() => setSort(sort === 'size' ? 'path' : 'size')}
+              >
+                <Text style={styles.link}>{sort === 'size' ? t.bySize : t.byFolder}</Text>
+              </Pressable>
             )}
-            ListEmptyComponent={<Text style={styles.empty}>{t.noFiles}</Text>}
-            initialNumToRender={10}
-            windowSize={5}
-          />
+            {view === 'folders' && inFolder && (
+              <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setFolder(null)}>
+                <Text style={styles.link}>
+                  {rightToLeft() ? '→' : '←'} {t.allFolders}
+                </Text>
+              </Pressable>
+            )}
+          </View>
+          {view === 'folders' && !inFolder && (
+            <FlatList
+              key={`folders ${group}`}
+              data={folders}
+              style={styles.list}
+              contentContainerStyle={styles.listContent}
+              keyExtractor={(entry) => entry.path}
+              renderItem={({ item: entry }) => {
+                const name = entry.path ? ltr(entry.path) : text().phone.overview.mainFolder;
+                return (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={t.folder(name, entry.files.length, entry.bytes)}
+                    onPress={() => setFolder(entry.path)}
+                    style={({ pressed }) => [styles.folder, pressed && styles.pressed]}
+                  >
+                    <Text numberOfLines={2} style={styles.folderName}>
+                      {name}
+                    </Text>
+                    <Text style={styles.folderTotal}>
+                      {formatFiles(entry.files.length)}, {formatBytes(entry.bytes)}
+                    </Text>
+                  </Pressable>
+                );
+              }}
+              ListEmptyComponent={<Text style={styles.empty}>{t.noFiles}</Text>}
+            />
+          )}
+          {(view === 'list' || inFolder) && (
+            <FlatList
+              key={`${group} ${sort} ${folder}`}
+              data={inFolder ? inFolder.files.map(({ item }) => item) : items}
+              style={styles.list}
+              contentContainerStyle={styles.listContent}
+              keyExtractor={(item) => item.key}
+              getItemLayout={(_, index) => ({
+                length: ROW_HEIGHT,
+                offset: ROW_HEIGHT * index,
+                index,
+              })}
+              renderItem={({ item }) => (
+                <FileRow
+                  volume={item.record.volume}
+                  path={item.record.path}
+                  size={item.record.size}
+                  id={item.id}
+                  isVideo={item.isVideo}
+                  onPress={() => setOpen(item)}
+                />
+              )}
+              ListEmptyComponent={<Text style={styles.empty}>{t.noFiles}</Text>}
+              initialNumToRender={10}
+              windowSize={5}
+            />
+          )}
         </>
       )}
       {open && <Details item={open} onClose={() => setOpen(null)} />}
@@ -276,6 +350,28 @@ const useStyles = themed((colors) =>
     link: { fontSize: 15, fontWeight: '600', color: colors.accent },
     title: { fontSize: 24, fontWeight: '700', color: colors.text },
     info: { paddingHorizontal: 20, paddingBottom: 10, gap: 8 },
+    switch: { flexDirection: 'row', gap: 8 },
+    chip: {
+      paddingHorizontal: 16,
+      paddingVertical: 6,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: colors.accent,
+    },
+    chipSelected: { backgroundColor: colors.accent },
+    chipText: { fontSize: 14, fontWeight: '600', color: colors.accent },
+    chipTextSelected: { color: colors.onAccent },
+    folder: {
+      minHeight: 64,
+      justifyContent: 'center',
+      gap: 2,
+      paddingHorizontal: 16,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.track,
+    },
+    pressed: { backgroundColor: colors.accentPage },
+    folderName: { fontSize: 15, fontWeight: '600', color: colors.text },
+    folderTotal: { fontSize: 13, color: colors.muted },
     tabs: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 12 },
     tab: {
       flex: 1,

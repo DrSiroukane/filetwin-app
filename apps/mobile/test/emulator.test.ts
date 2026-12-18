@@ -317,6 +317,16 @@ describe('results from the computer', () => {
     await tap('Close');
   });
 
+  it('BR-UI-08: shows the results by folder', async () => {
+    await tap('Folders');
+    const folder = await waitFor(/^DCIM\/FileTwinTest: \d+ files?, /);
+    shell(`input tap ${Math.round(folder.x)} ${Math.round(folder.y)}`);
+    await waitFor(/located\.jpg/);
+    await tap(/All folders$/);
+    await waitFor(/^DCIM\/FileTwinTest: /);
+    await tap('List');
+  });
+
   it('closes the details when dragged down, and not after a short drag', async () => {
     await tap(/large\.mp4/);
     await waitFor('D:\\Copies\\large.mp4');

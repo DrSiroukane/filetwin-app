@@ -3,7 +3,7 @@
     "name": "FileTwin",
     "slug": "filetwin",
     "scheme": "filetwin",
-    "version": "0.8.0",
+    "version": "0.9.0",
     "platforms": ["android"],
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
@@ -27,7 +27,7 @@
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.SYSTEM_ALERT_WINDOW"
       ],
-      "versionCode": 8,
+      "versionCode": 9,
       "intentFilters": [
         {
           "action": "SEND",
