@@ -337,6 +337,253 @@ export const en = (f: Format) => {
       },
       toastClose: 'Close the message',
     },
+    phone: {
+      settingsButton: 'Settings',
+      home: {
+        title: 'Photos and videos',
+        photos: (count: number) => `Photos, ${files(count)}`,
+        videos: (count: number) => `Videos, ${files(count)}`,
+        free: 'Free on the phone',
+        freeValue: (free: number, total: number) => `${f.bytes(free)} of ${f.bytes(total)}`,
+        notIncluded: "Apps, documents and system files aren't included.",
+        seeSpace: 'See what takes space',
+      },
+      access: {
+        title: 'Let FileTwin see your photos and videos',
+        why: 'FileTwin lists them and calculates a fingerprint of each one, so your computer can tell which it already has.',
+        locations:
+          'It also asks for the locations stored in them. Android otherwise hides that part of each file, which makes the fingerprint wrong. Locations are never put in a report.',
+        never: 'It never changes or deletes your files, and nothing leaves your phone by itself.',
+        choose: 'Choose access',
+        locationTitle: 'Photo locations are off',
+        locationWhy:
+          'Without it, Android removes the location from your photos and videos when an app reads them. The fingerprint is then wrong, and files you already copied would look missing.',
+        locationNever: "FileTwin doesn't use your location, and never puts it in a report.",
+        allowLocation: 'Allow photo locations',
+        blocked: 'Android no longer asks this question. Open Permissions in the settings.',
+        openSettings: 'Open settings',
+      },
+      scan: {
+        listing: 'Listing your photos and videos…',
+        progress: (done: number, total: number, bytesDone: number, bytesTotal: number) =>
+          `${f.count(done)} of ${files(total)}, ${f.bytes(bytesDone)} of ${f.bytes(bytesTotal)}`,
+        cooling: 'The phone is too hot. The scan continues when it has cooled down.',
+        leave:
+          'You can leave the app or turn off the screen. If the scan stops, you can continue it later without starting again.',
+        scanning: 'Scanning',
+        stop: 'Stop',
+        title: 'Scan',
+        last: 'Last scan',
+        ready: 'Ready to compare',
+        pending: 'Still to read',
+        partial: 'This scan covers only the photos and videos you selected for FileTwin.',
+        first: 'The first scan reads every photo and video once. Later scans only read new ones.',
+        failed: (reason: string) => `The scan failed: ${reason}`,
+        start: 'Start scan',
+        again: 'Scan again',
+        continue: 'Continue scan',
+        readAgain: 'Read every file again',
+        unread: {
+          'original-unavailable': 'Android hid part of the file, because location access is off',
+          'changed-during-read': 'Changed while being read',
+          'permission-denied': 'Android refused access',
+          'read-error': 'Could not be opened',
+          empty: 'Empty file',
+          other: 'Could not be read',
+        },
+        stopped: {
+          'low-battery':
+            "The last scan didn't finish, because the battery was low. Charge the phone and continue.",
+          'time-limit':
+            "The last scan didn't finish, because Android limits work in the background. Continue it now.",
+          other: "The last scan didn't finish.",
+        },
+      },
+      report: {
+        title: 'Report',
+        send: 'Send the report to your computer to see which files it already has.',
+        contains:
+          'It contains names, folders, sizes, dates and fingerprints, but no pictures and no locations. Someone who has the same file could tell from its fingerprint that you have it too, so only share the report with people you trust.',
+        incomplete: "The scan didn't finish, so the report will be marked as incomplete.",
+        failed: (reason: string) => `The report couldn't be created: ${reason}`,
+        save: 'Save to Downloads',
+        share: 'Share',
+        shareTitle: 'Share report',
+        saved: (path: string) => `Saved as ${ltr(path)}`,
+      },
+      resultsCard: {
+        title: 'Results from your computer',
+        compared: 'Compared',
+        inResults: 'In the results',
+        show: 'Show results',
+        how: 'In FileTwin on the computer, choose "Save for phone". Copy that file to this phone, then open it here.',
+        opening: 'Opening results…',
+        openNewer: 'Open newer results',
+        open: 'Open results',
+      },
+      results: {
+        title: 'Results',
+        groups: {
+          identical: 'Identical',
+          probable: 'Probably',
+          'not-found': 'Not found',
+          'not-checked': 'Not checked',
+          changed: 'Changed',
+        },
+        explanations: {
+          identical:
+            'The same content was on your computer when it was searched. Check that a copy is still there before you remove anything.',
+          probable:
+            'Not identical, but probably another version on the computer, such as a smaller copy. Open it on the computer and compare before you remove anything.',
+          'not-found': 'No file with the same content was in the folders that were searched.',
+          'not-checked':
+            "FileTwin couldn't tell if these files are on the computer. Tap one to see why.",
+          changed:
+            'Changed after the scan, so the results no longer apply. Scan and compare again.',
+        },
+        compared: (when: string, scanned: string) =>
+          `Compared ${when}, with a phone scan from ${scanned}`,
+        incomplete: 'Some folders on the computer were not searched completely.',
+        otherPhone: (device: string) =>
+          `None of these files are on this phone. The results are for: ${device}.`,
+        missing: (count: number) =>
+          f.plural(count, {
+            one: `${files(count)} from the results is no longer on this phone, or not shared with FileTwin.`,
+            other: `${files(count)} from the results are no longer on this phone, or not shared with FileTwin.`,
+          }),
+        noAccess: 'FileTwin has no access to your photos and videos.',
+        bySize: 'Largest first. Sort by folder',
+        byFolder: 'By folder. Sort by size',
+        noFiles: 'No files',
+        tab: (label: string, count: number) => `${label}: ${files(count)}`,
+        suggestion: (clues: string, size: number, date: string) =>
+          `${clues}. ${f.bytes(size)} on the computer, seen ${date}`,
+        saidSame: 'On the computer, you said it is the same.',
+        seen: (drive: string, date: string) => `${drive}, seen ${date}`,
+        openGallery: 'Open in gallery',
+        drag: 'Drag down to close',
+        reasons: {
+          'empty-file': 'The file is empty',
+          'phone-file-unread': 'FileTwin could not read this file during the scan',
+          'different-algorithm': 'The two apps could not compare this file. Update both',
+          'computer-files-unread': 'A possible copy on the computer could not be read',
+          'scan-incomplete': 'Part of the chosen folders was not searched',
+          'newer-version': 'The computer used a newer version of FileTwin. Update this app',
+          other: 'This file could not be compared',
+        },
+        damaged:
+          'This file is damaged, or is not from FileTwin. Please copy it from the computer again.',
+        newer: 'This file was made by a newer version of FileTwin. Please update this app.',
+        notResults:
+          'This isn\'t a results file. On the computer, choose "Save for phone" in FileTwin.',
+        notOpened:
+          'FileTwin was not allowed to open this file. In FileTwin, tap "Open results" and choose it there.',
+      },
+      overview: {
+        title: 'What takes space',
+        intro: 'Photos and videos only. Tap a file to open it in your gallery.',
+        tabs: { largest: 'Largest', folders: 'Folders', years: 'Years' },
+        mainFolder: 'Main folder',
+        smaller: (count: number) =>
+          f.plural(count, {
+            one: `And ${f.count(count)} smaller folder`,
+            other: `And ${f.count(count)} smaller folders`,
+          }),
+        none: 'No photos or videos',
+        bar: (label: string, count: number, bytes: number) =>
+          `${label}: ${files(count)}, ${f.bytes(bytes)}`,
+        video: 'Video',
+        results: {
+          identical: 'Identical copy on the computer',
+          probable: 'Probably another version on the computer',
+          'not-found': 'Not found on the computer',
+          'not-checked': 'Not checked on the computer',
+        },
+      },
+      settings: {
+        title: 'Settings',
+        appearanceNote: 'Auto follows the dark theme of Android.',
+        languageNote: 'Automatic follows the language of Android.',
+        restartTitle: 'Restart FileTwin?',
+        restartMessage:
+          'Arabic reads from right to left, so FileTwin restarts to change the direction of the screen.',
+        restart: 'Restart',
+        whileScanning: 'The language can be changed when the scan has finished.',
+        permissions: {
+          title: 'Permissions',
+          photos: 'Photos and videos',
+          locations: 'Locations in photos',
+          notifications: 'Notifications',
+          access: { full: 'All', partial: 'Only some', none: 'Not allowed' },
+          allowed: 'Allowed',
+          notAllowed: 'Not allowed',
+          on: 'On',
+          off: 'Off',
+          why: 'FileTwin needs the original photos and videos, with their locations, to read them exactly. Locations never go into a report. Notifications show a scan that continues in the background.',
+          openSettings: 'Open Android settings',
+          turnOn: 'Turn on notifications',
+        },
+        saved: {
+          title: 'Saved data',
+          intro:
+            'FileTwin remembers what it read, so the next scan only reads new and changed files.',
+          files: 'Files known',
+          filesValue: (known: number, read: number) => `${f.count(known)}, ${f.count(read)} read`,
+          size: 'Size of what was read',
+          results: 'Results from the computer',
+          temporary: 'Temporary files',
+          none: 'None',
+          forgetFiles: 'Forget read files',
+          forgetFilesTitle: 'Forget the files FileTwin read?',
+          forgetFilesMessage:
+            'The next scan reads every photo and video again, which can take a while. Your photos and videos are not changed.',
+          forget: 'Forget',
+          forgetFilesDone: 'FileTwin forgot the files it read.',
+          removeResults: "Remove the computer's results",
+          removeResultsTitle: "Remove the computer's results?",
+          removeResultsMessage: 'You can open them again from the file the computer saved.',
+          remove: 'Remove',
+          removeResultsDone: "The computer's results were removed.",
+          clearTemporary: 'Clear temporary files',
+          clearTemporaryTitle: 'Clear temporary files?',
+          clearTemporaryMessage:
+            'Copies of reports made for saving or sharing are removed. Reports already saved in Downloads stay.',
+          clear: 'Clear',
+          clearTemporaryDone: 'Temporary files were cleared.',
+          note: 'Each asks first. None of them changes your photos and videos.',
+        },
+        about: {
+          title: 'About FileTwin',
+          version: 'Version',
+          text: 'FileTwin finds which of your photos and videos are already on your computer. It only reports: it never changes, moves or deletes a file.',
+          offline:
+            'It has no internet access. A report or a file of results leaves the phone only when you save or share it.',
+        },
+        licences: {
+          title: 'Licences',
+          intro: (count: number) =>
+            `FileTwin is built with ${f.count(count)} libraries and components. Their licences can be read here.`,
+          show: 'Show licences',
+        },
+        help: {
+          title: 'Help',
+          intro:
+            'To report a problem, share these details with your message. They contain versions and counts, but no file or folder names.',
+          share: 'Share technical details',
+        },
+      },
+      errors: {
+        noAccess: 'FileTwin has no access to your photos and videos.',
+        nothingScanned: 'Nothing has been scanned yet.',
+        running: 'A scan is running.',
+        cannotOpen: 'Android could not open the file.',
+        cannotCreate: 'Android could not create the file.',
+        tooLarge: 'The file is too large.',
+        cannotSaveResults: 'The results could not be saved.',
+        noList: 'Android did not give the list of photos and videos.',
+        noFile: 'Android gave no file.',
+      },
+    },
   };
 };
 

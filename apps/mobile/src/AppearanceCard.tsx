@@ -1,19 +1,19 @@
 import { StyleSheet, View } from 'react-native';
-import { APPEARANCES, type AppearanceChoice, useAppearance } from './appearance';
+import { APPEARANCES, useAppearance } from './appearance';
+import { text } from './i18n';
 import { Body, Button, Card } from './ui';
-
-const LABELS: Record<AppearanceChoice, string> = { auto: 'Auto', light: 'Light', dark: 'Dark' };
 
 export function AppearanceCard() {
   const [choice, choose] = useAppearance();
+  const t = text();
   return (
-    <Card title="Appearance">
-      <Body tone="muted">Auto follows the dark theme of Android.</Body>
+    <Card title={t.common.appearance.title}>
+      <Body tone="muted">{t.phone.settings.appearanceNote}</Body>
       <View style={styles.choices} accessibilityRole="radiogroup">
         {APPEARANCES.map((option) => (
           <View key={option} style={styles.choice}>
             <Button
-              label={LABELS[option]}
+              label={t.common.appearance[option]}
               secondary={option !== choice}
               selected={option === choice}
               onPress={() => choose(option)}

@@ -1,10 +1,12 @@
 package com.filetwin.scanner
 
+import android.app.LocaleManager
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.LocaleList
 import android.provider.Settings
 import android.os.Environment
 import android.os.StatFs
@@ -76,6 +78,10 @@ class MediaScannerModule : Module() {
       )
     }
 
+    // The language is Android's per-app language, so it also shows in Android's settings.
+    Function("getLanguage") { language() }
+    Function("setLanguage") { choice: String -> setLanguage(choice) }
+
     // Synchronous, so the app starts in the right mode.
     Function("getAppearance") { appearance.get() }
     Function("setAppearance") { value: String -> appearance.set(value) }
@@ -106,6 +112,25 @@ class MediaScannerModule : Module() {
       "resultsBytes" to results.bytes.toDouble(),
       "temporaryBytes" to TemporaryFiles.size(context.cacheDir).toDouble(),
     )
+  }
+
+  private val locales get() = context.getSystemService(LocaleManager::class.java)
+
+  /** "auto" when the user chose none, and the system's languages, first preferred first. */
+  private fun language(): Map<String, Any> {
+    val chosen = locales.applicationLocales
+    val system = locales.systemLocales
+    return mapOf(
+      "choice" to if (chosen.isEmpty) "auto" else chosen[0].language,
+      "system" to (0 until system.size()).map { system[it].toLanguageTag() },
+    )
+  }
+
+  private fun setLanguage(choice: String) {
+    require(choice in LANGUAGES) { "Unknown language: $choice" }
+    check(scanner.progress == null) { "A scan is running" }
+    locales.applicationLocales =
+      if (choice == "auto") LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(choice)
   }
 
   private fun appInfo(): Map<String, Any> {
@@ -193,3 +218,5 @@ class MediaScannerModule : Module() {
     },
   )
 }
+
+private val LANGUAGES = setOf("auto", "en", "fr", "ar")

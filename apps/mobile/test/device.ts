@@ -52,8 +52,11 @@ export function screen() {
         return decode(match?.[1] ?? match?.[2] ?? '');
       };
       const [x1 = 0, y1 = 0, x2 = 0, y2 = 0] = value('bounds').match(/\d+/g)?.map(Number) ?? [];
+      const raw = value('text') || value('content-desc');
       return {
-        text: value('text') || value('content-desc'),
+        // Without the marks that keep paths left to right (BR-UI-06), so tests match plain text.
+        text: raw.replace(/[\u2066-\u2069\u200e\u200f]/g, ''),
+        raw,
         x: (x1 + x2) / 2,
         y: (y1 + y2) / 2,
       };

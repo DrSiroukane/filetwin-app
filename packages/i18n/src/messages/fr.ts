@@ -360,5 +360,260 @@ export const fr = (f: Format): Messages => {
       },
       toastClose: 'Fermer le message',
     },
+    phone: {
+      settingsButton: 'Paramètres',
+      home: {
+        title: 'Photos et vidéos',
+        photos: (count: number) => `Photos, ${files(count)}`,
+        videos: (count: number) => `Vidéos, ${files(count)}`,
+        free: 'Libre sur le téléphone',
+        freeValue: (free: number, total: number) => `${f.bytes(free)} sur ${f.bytes(total)}`,
+        notIncluded: 'Les applications, documents et fichiers système ne sont pas comptés.',
+        seeSpace: 'Voir ce qui prend de la place',
+      },
+      access: {
+        title: 'Laissez FileTwin voir vos photos et vidéos',
+        why: 'FileTwin les liste et calcule l’empreinte de chacune, pour que votre ordinateur sache lesquelles il a déjà.',
+        locations:
+          'Il demande aussi les lieux enregistrés dans ces fichiers. Sinon, Android masque cette partie de chaque fichier, ce qui fausse l’empreinte. Les lieux ne sont jamais mis dans un rapport.',
+        never:
+          'Il ne modifie ni ne supprime jamais vos fichiers, et rien ne quitte votre téléphone de lui-même.',
+        choose: 'Choisir l’accès',
+        locationTitle: 'La localisation des photos est désactivée',
+        locationWhy:
+          'Sans elle, Android retire le lieu de vos photos et vidéos quand une application les lit. L’empreinte est alors fausse, et des fichiers déjà copiés sembleraient manquer.',
+        locationNever: 'FileTwin n’utilise pas votre position et ne la met jamais dans un rapport.',
+        allowLocation: 'Autoriser la localisation des photos',
+        blocked: 'Android ne pose plus cette question. Ouvrez Autorisations dans les paramètres.',
+        openSettings: 'Ouvrir les paramètres',
+      },
+      scan: {
+        listing: 'Liste de vos photos et vidéos…',
+        progress: (done: number, total: number, bytesDone: number, bytesTotal: number) =>
+          `${f.count(done)} sur ${files(total)}, ${f.bytes(bytesDone)} sur ${f.bytes(bytesTotal)}`,
+        cooling: 'Le téléphone est trop chaud. L’analyse reprend quand il a refroidi.',
+        leave:
+          'Vous pouvez quitter l’application ou éteindre l’écran. Si l’analyse s’arrête, vous pourrez la poursuivre plus tard sans recommencer.',
+        scanning: 'Analyse en cours',
+        stop: 'Arrêter',
+        title: 'Analyse',
+        last: 'Dernière analyse',
+        ready: 'Prêts à comparer',
+        pending: 'Encore à lire',
+        partial:
+          'Cette analyse ne couvre que les photos et vidéos que vous avez choisies pour FileTwin.',
+        first:
+          'La première analyse lit chaque photo et vidéo une fois. Les suivantes ne lisent que les nouvelles.',
+        failed: (reason: string) => `L’analyse a échoué : ${reason}`,
+        start: 'Lancer l’analyse',
+        again: 'Analyser à nouveau',
+        continue: 'Poursuivre l’analyse',
+        readAgain: 'Relire tous les fichiers',
+        unread: {
+          'original-unavailable':
+            'Android a masqué une partie du fichier, car l’accès à la localisation est désactivé',
+          'changed-during-read': 'Modifié pendant la lecture',
+          'permission-denied': 'Android a refusé l’accès',
+          'read-error': 'Impossible à ouvrir',
+          empty: 'Fichier vide',
+          other: 'Impossible à lire',
+        },
+        stopped: {
+          'low-battery':
+            'La dernière analyse ne s’est pas terminée, car la batterie était faible. Chargez le téléphone et poursuivez.',
+          'time-limit':
+            'La dernière analyse ne s’est pas terminée, car Android limite le travail en arrière-plan. Poursuivez-la maintenant.',
+          other: 'La dernière analyse ne s’est pas terminée.',
+        },
+      },
+      report: {
+        title: 'Rapport',
+        send: 'Envoyez le rapport à votre ordinateur pour savoir quels fichiers il a déjà.',
+        contains:
+          'Il contient les noms, dossiers, tailles, dates et empreintes, mais aucune image ni aucun lieu. Quelqu’un qui a le même fichier pourrait savoir grâce à son empreinte que vous l’avez aussi : ne partagez le rapport qu’avec des personnes de confiance.',
+        incomplete: 'L’analyse ne s’est pas terminée : le rapport sera marqué comme incomplet.',
+        failed: (reason: string) => `Le rapport n’a pas pu être créé : ${reason}`,
+        save: 'Enregistrer dans Téléchargements',
+        share: 'Partager',
+        shareTitle: 'Partager le rapport',
+        saved: (path: string) => `Enregistré sous ${ltr(path)}`,
+      },
+      resultsCard: {
+        title: 'Résultats de votre ordinateur',
+        compared: 'Comparé le',
+        inResults: 'Dans les résultats',
+        show: 'Afficher les résultats',
+        how: 'Dans FileTwin sur l’ordinateur, choisissez « Enregistrer pour le téléphone ». Copiez ce fichier sur ce téléphone, puis ouvrez-le ici.',
+        opening: 'Ouverture des résultats…',
+        openNewer: 'Ouvrir des résultats plus récents',
+        open: 'Ouvrir les résultats',
+      },
+      results: {
+        title: 'Résultats',
+        groups: {
+          identical: 'Identique',
+          probable: 'Probable',
+          'not-found': 'Introuvable',
+          'not-checked': 'Non vérifié',
+          changed: 'Modifié',
+        },
+        explanations: {
+          identical:
+            'Le même contenu était sur votre ordinateur lors de la recherche. Vérifiez qu’une copie y est toujours avant de retirer quoi que ce soit.',
+          probable:
+            'Pas identique, mais probablement une autre version sur l’ordinateur, comme une copie réduite. Ouvrez-la sur l’ordinateur et comparez avant de retirer quoi que ce soit.',
+          'not-found': 'Aucun fichier au contenu identique dans les dossiers parcourus.',
+          'not-checked':
+            'FileTwin n’a pas pu dire si ces fichiers sont sur l’ordinateur. Touchez-en un pour savoir pourquoi.',
+          changed:
+            'Modifié après l’analyse : les résultats ne s’appliquent plus. Analysez et comparez à nouveau.',
+        },
+        compared: (when: string, scanned: string) =>
+          `Comparé le ${when}, avec une analyse du téléphone du ${scanned}`,
+        incomplete: 'Certains dossiers de l’ordinateur n’ont pas été entièrement parcourus.',
+        otherPhone: (device: string) =>
+          `Aucun de ces fichiers n’est sur ce téléphone. Les résultats concernent : ${device}.`,
+        missing: (count: number) =>
+          f.plural(count, {
+            one: `${files(count)} des résultats n’est plus sur ce téléphone, ou n’est pas partagé avec FileTwin.`,
+            other: `${files(count)} des résultats ne sont plus sur ce téléphone, ou ne sont pas partagés avec FileTwin.`,
+          }),
+        noAccess: 'FileTwin n’a pas accès à vos photos et vidéos.',
+        bySize: 'Les plus grands d’abord. Trier par dossier',
+        byFolder: 'Par dossier. Trier par taille',
+        noFiles: 'Aucun fichier',
+        tab: (label: string, count: number) => `${label} : ${files(count)}`,
+        suggestion: (clues: string, size: number, date: string) =>
+          `${clues}. ${f.bytes(size)} sur l’ordinateur, vu le ${date}`,
+        saidSame: 'Sur l’ordinateur, vous avez dit que c’est le même.',
+        seen: (drive: string, date: string) => `${drive}, vu le ${date}`,
+        openGallery: 'Ouvrir dans la galerie',
+        drag: 'Faites glisser vers le bas pour fermer',
+        reasons: {
+          'empty-file': 'Le fichier est vide',
+          'phone-file-unread': 'FileTwin n’a pas pu lire ce fichier pendant l’analyse',
+          'different-algorithm':
+            'Les deux applications n’ont pas pu comparer ce fichier. Mettez-les à jour',
+          'computer-files-unread': 'Une copie possible sur l’ordinateur n’a pas pu être lue',
+          'scan-incomplete': 'Une partie des dossiers choisis n’a pas été parcourue',
+          'newer-version':
+            'L’ordinateur a utilisé une version plus récente de FileTwin. Mettez à jour cette application',
+          other: 'Ce fichier n’a pas pu être comparé',
+        },
+        damaged:
+          'Ce fichier est endommagé ou ne vient pas de FileTwin. Copiez-le à nouveau depuis l’ordinateur.',
+        newer:
+          'Ce fichier a été créé par une version plus récente de FileTwin. Veuillez mettre à jour cette application.',
+        notResults:
+          'Ce n’est pas un fichier de résultats. Sur l’ordinateur, choisissez « Enregistrer pour le téléphone » dans FileTwin.',
+        notOpened:
+          'FileTwin n’a pas été autorisé à ouvrir ce fichier. Dans FileTwin, touchez « Ouvrir les résultats » et choisissez-le.',
+      },
+      overview: {
+        title: 'Ce qui prend de la place',
+        intro: 'Photos et vidéos seulement. Touchez un fichier pour l’ouvrir dans votre galerie.',
+        tabs: { largest: 'Les plus grands', folders: 'Dossiers', years: 'Années' },
+        mainFolder: 'Dossier principal',
+        smaller: (count: number) =>
+          f.plural(count, {
+            one: `Et ${f.count(count)} dossier plus petit`,
+            other: `Et ${f.count(count)} dossiers plus petits`,
+          }),
+        none: 'Aucune photo ni vidéo',
+        bar: (label: string, count: number, bytes: number) =>
+          `${label} : ${files(count)}, ${f.bytes(bytes)}`,
+        video: 'Vidéo',
+        results: {
+          identical: 'Copie identique sur l’ordinateur',
+          probable: 'Probablement une autre version sur l’ordinateur',
+          'not-found': 'Introuvable sur l’ordinateur',
+          'not-checked': 'Non vérifié sur l’ordinateur',
+        },
+      },
+      settings: {
+        title: 'Paramètres',
+        appearanceNote: 'Auto suit le thème sombre d’Android.',
+        languageNote: 'Automatique suit la langue d’Android.',
+        restartTitle: 'Redémarrer FileTwin ?',
+        restartMessage:
+          'L’arabe se lit de droite à gauche : FileTwin redémarre pour changer le sens de l’écran.',
+        restart: 'Redémarrer',
+        whileScanning: 'La langue pourra être changée à la fin de l’analyse.',
+        permissions: {
+          title: 'Autorisations',
+          photos: 'Photos et vidéos',
+          locations: 'Localisation des photos',
+          notifications: 'Notifications',
+          access: { full: 'Toutes', partial: 'Certaines', none: 'Non autorisé' },
+          allowed: 'Autorisée',
+          notAllowed: 'Non autorisée',
+          on: 'Activées',
+          off: 'Désactivées',
+          why: 'FileTwin a besoin des photos et vidéos d’origine, avec leurs lieux, pour les lire exactement. Les lieux ne vont jamais dans un rapport. Les notifications montrent une analyse qui continue en arrière-plan.',
+          openSettings: 'Ouvrir les paramètres Android',
+          turnOn: 'Activer les notifications',
+        },
+        saved: {
+          title: 'Données enregistrées',
+          intro:
+            'FileTwin se souvient de ce qu’il a lu : la prochaine analyse ne lit que les fichiers nouveaux ou modifiés.',
+          files: 'Fichiers connus',
+          filesValue: (known: number, read: number) => `${f.count(known)}, ${f.count(read)} lus`,
+          size: 'Taille de ce qui a été lu',
+          results: 'Résultats de l’ordinateur',
+          temporary: 'Fichiers temporaires',
+          none: 'Aucun',
+          forgetFiles: 'Oublier les fichiers lus',
+          forgetFilesTitle: 'Oublier les fichiers lus par FileTwin ?',
+          forgetFilesMessage:
+            'La prochaine analyse relira chaque photo et vidéo, ce qui peut prendre du temps. Vos photos et vidéos ne sont pas modifiées.',
+          forget: 'Oublier',
+          forgetFilesDone: 'FileTwin a oublié les fichiers lus.',
+          removeResults: 'Retirer les résultats de l’ordinateur',
+          removeResultsTitle: 'Retirer les résultats de l’ordinateur ?',
+          removeResultsMessage:
+            'Vous pourrez les rouvrir depuis le fichier enregistré par l’ordinateur.',
+          remove: 'Retirer',
+          removeResultsDone: 'Les résultats de l’ordinateur ont été retirés.',
+          clearTemporary: 'Effacer les fichiers temporaires',
+          clearTemporaryTitle: 'Effacer les fichiers temporaires ?',
+          clearTemporaryMessage:
+            'Les copies de rapports faites pour enregistrer ou partager sont effacées. Les rapports déjà enregistrés dans Téléchargements restent.',
+          clear: 'Effacer',
+          clearTemporaryDone: 'Les fichiers temporaires ont été effacés.',
+          note: 'Chaque action demande d’abord. Aucune ne modifie vos photos et vidéos.',
+        },
+        about: {
+          title: 'À propos de FileTwin',
+          version: 'Version',
+          text: 'FileTwin trouve lesquelles de vos photos et vidéos sont déjà sur votre ordinateur. Il ne fait que constater : il ne modifie, ne déplace et ne supprime jamais aucun fichier.',
+          offline:
+            'Il n’a pas accès à internet. Un rapport ou un fichier de résultats ne quitte le téléphone que lorsque vous l’enregistrez ou le partagez.',
+        },
+        licences: {
+          title: 'Licences',
+          intro: (count: number) =>
+            `FileTwin est construit avec ${f.count(count)} bibliothèques et composants. Leurs licences peuvent être lues ici.`,
+          show: 'Afficher les licences',
+        },
+        help: {
+          title: 'Aide',
+          intro:
+            'Pour signaler un problème, partagez ces détails avec votre message. Ils contiennent des versions et des nombres, mais aucun nom de fichier ou de dossier.',
+          share: 'Partager les détails techniques',
+        },
+      },
+      errors: {
+        noAccess: 'FileTwin n’a pas accès à vos photos et vidéos.',
+        nothingScanned: 'Rien n’a encore été analysé.',
+        running: 'Une analyse est en cours.',
+        cannotOpen: 'Android n’a pas pu ouvrir le fichier.',
+        cannotCreate: 'Android n’a pas pu créer le fichier.',
+        tooLarge: 'Le fichier est trop volumineux.',
+        cannotSaveResults: 'Les résultats n’ont pas pu être enregistrés.',
+        noList: 'Android n’a pas donné la liste des photos et vidéos.',
+        noFile: 'Android n’a donné aucun fichier.',
+      },
+    },
   };
 };

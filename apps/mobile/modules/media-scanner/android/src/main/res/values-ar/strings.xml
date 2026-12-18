@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="scan_channel">الفحص</string>
+  <string name="scan_running">جارٍ فحص الصور والفيديوهات</string>
+  <string name="scan_progress">قُرئ %1$d من %2$d، %3$d%%</string>
+  <string name="scan_cooling">في انتظار أن يبرد الهاتف</string>
+  <string name="scan_stop">إيقاف</string>
+  <string name="scan_finished">انتهى الفحص</string>
+  <string name="scan_ready">جاهزة للمقارنة: %1$d</string>
+  <string name="scan_paused">الفحص متوقف مؤقتًا</string>
+  <string name="scan_low_battery">البطارية منخفضة. اشحن الهاتف، ثم تابع في التطبيق</string>
+  <string name="scan_time_limit">بلغ Android حده اليومي. افتح التطبيق للمتابعة</string>
+  <string name="scan_failed">حدث خطأ. افتح التطبيق لمعرفة المزيد</string>
+</resources>

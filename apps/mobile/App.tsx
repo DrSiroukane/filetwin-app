@@ -1,6 +1,7 @@
 import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, ScrollView, StatusBar, StyleSheet, View } from 'react-native';
 import { AccessCard } from './src/AccessCard';
+import { currentLanguage, text } from './src/i18n';
 import { LicencesScreen } from './src/LicencesScreen';
 import { OverviewScreen } from './src/OverviewScreen';
 import { ReportCard } from './src/ReportCard';
@@ -8,7 +9,7 @@ import { ResultsCard } from './src/ResultsCard';
 import { ResultsScreen } from './src/ResultsScreen';
 import { ScanCard } from './src/ScanCard';
 import { SettingsScreen } from './src/SettingsScreen';
-import { formatBytes, formatFiles } from './src/text';
+import { formatBytes } from './src/text';
 import {
   Body,
   Button,
@@ -37,6 +38,9 @@ function Screens() {
   const colors = useColors();
   const { status, refresh } = useScanner();
   const { results, busy, error, opened, choose, forget } = useResults();
+  // Drawn again when the language changes without changing direction.
+  const [, setLanguage] = useState(currentLanguage());
+  const t = text().phone;
   const [showSettings, setShowSettings] = useState(false);
   const [showLicences, setShowLicences] = useState(false);
   // Android's back gesture leaves Licences, then Settings.
@@ -89,6 +93,7 @@ function Screens() {
             resultFiles={results ? results.records.length : null}
             onForgetResults={forget}
             onLicences={() => setShowLicences(true)}
+            onLanguage={setLanguage}
             onClose={() => setShowSettings(false)}
           />
         )}
@@ -115,7 +120,11 @@ function Screens() {
     <View style={styles.page}>
       <StatusBar barStyle={colors.statusBar} />
       <TopBar title="FileTwin">
-        <IconButton label="Settings" glyph={'\u2699\uFE0F'} onPress={() => setShowSettings(true)} />
+        <IconButton
+          label={t.settingsButton}
+          glyph={'\u2699\uFE0F'}
+          onPress={() => setShowSettings(true)}
+        />
       </TopBar>
       <ScrollView ref={scroller} contentContainerStyle={styles.content}>
         {status && (
@@ -123,25 +132,21 @@ function Screens() {
             <AccessCard status={status} onAnswer={refresh} />
             {urgent && resultsCard}
             {overview && overview.photos.files + overview.videos.files > 0 && (
-              <Card title="Photos and videos">
+              <Card title={t.home.title}>
                 <Row
-                  label={`Photos, ${formatFiles(overview.photos.files)}`}
+                  label={t.home.photos(overview.photos.files)}
                   value={formatBytes(overview.photos.bytes)}
                 />
                 <Row
-                  label={`Videos, ${formatFiles(overview.videos.files)}`}
+                  label={t.home.videos(overview.videos.files)}
                   value={formatBytes(overview.videos.bytes)}
                 />
                 <Row
-                  label="Free on the phone"
-                  value={`${formatBytes(overview.storage.free)} of ${formatBytes(overview.storage.total)}`}
+                  label={t.home.free}
+                  value={t.home.freeValue(overview.storage.free, overview.storage.total)}
                 />
-                <Body tone="muted">Apps, documents and system files aren't included.</Body>
-                <Button
-                  label="See what takes space"
-                  secondary
-                  onPress={() => setShowOverview(true)}
-                />
+                <Body tone="muted">{t.home.notIncluded}</Body>
+                <Button label={t.home.seeSpace} secondary onPress={() => setShowOverview(true)} />
               </Card>
             )}
             {status.mediaAccess !== 'none' && <ScanCard status={status} />}

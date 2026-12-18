@@ -1,3 +1,4 @@
+import { ltr } from '@filetwin/i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
@@ -15,6 +16,7 @@ import {
 } from 'react-native';
 import MediaScanner, { type CurrentFiles } from '../modules/media-scanner';
 import { FileRow, folderOf, nameOf, ROW_HEIGHT } from './files';
+import { text } from './i18n';
 import {
   explainClues,
   explainReason,
@@ -28,24 +30,6 @@ import {
 } from './results';
 import { formatBytes, formatCount, formatDate, formatFiles, messageOf } from './text';
 import { Body, Button, Notice, TopBar, themed } from './ui';
-
-const LABELS: Record<Group, string> = {
-  identical: 'Identical',
-  probable: 'Probably',
-  'not-found': 'Not found',
-  'not-checked': 'Not checked',
-  changed: 'Changed',
-};
-
-const EXPLANATIONS: Record<Group, string> = {
-  identical:
-    'The same content was on your computer when it was searched. Check that a copy is still there before you remove anything.',
-  probable:
-    'Not identical, but probably another version on the computer, such as a smaller copy. Open it on the computer and compare before you remove anything.',
-  'not-found': 'No file with the same content was in the folders that were searched.',
-  'not-checked': "FileTwin couldn't tell if these files are on the computer. Tap one to see why.",
-  changed: 'Changed after the scan, so the results no longer apply. Scan and compare again.',
-};
 
 const dateOf = (time: string) => formatDate(Date.parse(time));
 
@@ -79,6 +63,8 @@ function Details({ item, onClose }: { item: Item; onClose: () => void }) {
     });
   }, [offset, close]);
   const { record, id, isVideo, group } = item;
+  const all = text();
+  const t = all.phone.results;
   const show = () => {
     try {
       MediaScanner.showInGallery(record.volume, id, isVideo);
@@ -95,46 +81,47 @@ function Details({ item, onClose }: { item: Item; onClose: () => void }) {
             {...drag.panHandlers}
             style={styles.handleArea}
             accessible
-            accessibilityLabel="Drag down to close"
+            accessibilityLabel={t.drag}
           >
             <View style={styles.handle} />
           </View>
           <ScrollView contentContainerStyle={styles.sheetContent}>
             <Text accessibilityRole="header" style={styles.sheetTitle}>
-              {nameOf(record.path)}
+              {ltr(nameOf(record.path))}
             </Text>
             <Body tone="muted">
-              {folderOf(record.path)}, {formatBytes(record.size)}
+              {ltr(folderOf(record.path))}
+              {all.common.listSeparator}
+              {formatBytes(record.size)}
             </Body>
-            {group === 'changed' && <Notice>{EXPLANATIONS.changed}</Notice>}
-            {group === 'not-found' && <Body>{EXPLANATIONS['not-found']}</Body>}
+            {group === 'changed' && <Notice>{t.explanations.changed}</Notice>}
+            {group === 'not-found' && <Body>{t.explanations['not-found']}</Body>}
             {group === 'not-checked' && <Notice>{explainReason(record.reason)}</Notice>}
-            {group === 'probable' && <Notice>{EXPLANATIONS.probable}</Notice>}
+            {group === 'probable' && <Notice>{t.explanations.probable}</Notice>}
             {group === 'probable' &&
               record.suggestions?.map((suggestion) => (
                 <View key={suggestion.path} style={styles.copy}>
-                  <Body>{suggestion.path}</Body>
+                  <Body>{ltr(suggestion.path)}</Body>
                   <Body tone="muted">
-                    {explainClues(suggestion.clues)}. {formatBytes(suggestion.size)} on the
-                    computer, seen {dateOf(suggestion.seenAt)}
+                    {t.suggestion(
+                      explainClues(suggestion.clues),
+                      suggestion.size,
+                      dateOf(suggestion.seenAt),
+                    )}
                   </Body>
-                  {suggestion.decision === 'same' && (
-                    <Body>On the computer, you said it is the same.</Body>
-                  )}
+                  {suggestion.decision === 'same' && <Body>{t.saidSame}</Body>}
                 </View>
               ))}
             {group === 'identical' &&
               record.copies?.map((copy) => (
                 <View key={copy.path} style={styles.copy}>
-                  <Body>{copy.path}</Body>
-                  <Body tone="muted">
-                    {copy.drive}, seen {dateOf(copy.seenAt)}
-                  </Body>
+                  <Body>{ltr(copy.path)}</Body>
+                  <Body tone="muted">{t.seen(copy.drive, dateOf(copy.seenAt))}</Body>
                 </View>
               ))}
             {error && <Body tone="error">{error}</Body>}
-            <Button label="Open in gallery" onPress={show} />
-            <Button label="Close" secondary onPress={close} />
+            <Button label={t.openGallery} onPress={show} />
+            <Button label={all.common.close} secondary onPress={close} />
           </ScrollView>
         </Animated.View>
       </View>
@@ -148,23 +135,16 @@ function Info({ results, missing }: { results: Results; missing: number | null }
   const { header, records } = results;
   const incomplete = header.searched.some((folder) => !folder.complete);
   const otherPhone = records.length > 0 && missing === records.length;
+  const t = text().phone.results;
   return (
     <View style={styles.info}>
       <Body tone="muted">
-        Compared {dateOf(header.comparedAt)}, with a phone scan from{' '}
-        {dateOf(header.phone.scannedAt)}
+        {t.compared(dateOf(header.comparedAt), dateOf(header.phone.scannedAt))}
       </Body>
-      {incomplete && <Notice>Some folders on the computer were not searched completely.</Notice>}
-      {otherPhone && (
-        <Notice>
-          None of these files are on this phone. The results are for: {header.phone.deviceName}.
-        </Notice>
-      )}
+      {incomplete && <Notice>{t.incomplete}</Notice>}
+      {otherPhone && <Notice>{t.otherPhone(header.phone.deviceName)}</Notice>}
       {!otherPhone && missing !== null && missing > 0 && (
-        <Body tone="muted">
-          {formatFiles(missing)} from the results {missing === 1 ? 'is' : 'are'} no longer on this
-          phone, or not shared with FileTwin.
-        </Body>
+        <Body tone="muted">{t.missing(missing)}</Body>
       )}
     </View>
   );
@@ -177,13 +157,14 @@ export function ResultsScreen({ results, onClose }: { results: Results; onClose:
   const [group, setGroup] = useState<Group>('identical');
   const [sort, setSort] = useState<Sort>('size');
   const [open, setOpen] = useState<Item | null>(null);
+  const t = text().phone.results;
 
   // Read again on every return, because the user may have removed files in their gallery.
   const refresh = useCallback(() => {
     MediaScanner.getCurrentFiles().then(
       (files) => {
         setCurrent(files);
-        setError(files ? null : 'FileTwin has no access to your photos and videos.');
+        setError(files ? null : text().phone.results.noAccess);
       },
       (cause) => setError(messageOf(cause)),
     );
@@ -218,7 +199,7 @@ export function ResultsScreen({ results, onClose }: { results: Results; onClose:
 
   return (
     <View style={styles.screen}>
-      <TopBar title="Results" onBack={onClose} />
+      <TopBar title={t.title} onBack={onClose} />
       <Info results={results} missing={matched?.missing ?? null} />
       {error && (
         <View style={styles.info}>
@@ -235,27 +216,25 @@ export function ResultsScreen({ results, onClose }: { results: Results; onClose:
                   key={name}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: name === group }}
-                  accessibilityLabel={`${LABELS[name]}: ${formatFiles(files)}`}
+                  accessibilityLabel={t.tab(t.groups[name], files)}
                   onPress={() => setGroup(name)}
                   style={[styles.tab, name === group && styles.selected]}
                 >
                   <Text style={styles.count}>{formatCount(files)}</Text>
-                  <Text style={styles.tabLabel}>{LABELS[name]}</Text>
+                  <Text style={styles.tabLabel}>{t.groups[name]}</Text>
                   <Text style={styles.tabLabel}>{formatBytes(bytes)}</Text>
                 </Pressable>
               );
             })}
           </View>
           <View style={styles.info}>
-            <Body tone="muted">{EXPLANATIONS[group]}</Body>
+            <Body tone="muted">{t.explanations[group]}</Body>
             <Pressable
               accessibilityRole="button"
               hitSlop={8}
               onPress={() => setSort(sort === 'size' ? 'path' : 'size')}
             >
-              <Text style={styles.link}>
-                {sort === 'size' ? 'Largest first. Sort by folder' : 'By folder. Sort by size'}
-              </Text>
+              <Text style={styles.link}>{sort === 'size' ? t.bySize : t.byFolder}</Text>
             </Pressable>
           </View>
           <FlatList
@@ -279,7 +258,7 @@ export function ResultsScreen({ results, onClose }: { results: Results; onClose:
                 onPress={() => setOpen(item)}
               />
             )}
-            ListEmptyComponent={<Text style={styles.empty}>No files</Text>}
+            ListEmptyComponent={<Text style={styles.empty}>{t.noFiles}</Text>}
             initialNumToRender={10}
             windowSize={5}
           />

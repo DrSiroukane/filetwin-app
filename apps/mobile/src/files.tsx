@@ -1,6 +1,8 @@
+import { ltr } from '@filetwin/i18n';
 import { useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import MediaScanner from '../modules/media-scanner';
+import { text } from './i18n';
 import { formatBytes } from './text';
 import { Badge, type BadgeTone, themed } from './ui';
 
@@ -8,7 +10,7 @@ export const ROW_HEIGHT = 76;
 
 export const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 export const folderOf = (path: string) =>
-  path.slice(0, Math.max(path.lastIndexOf('/'), 0)) || 'Main folder';
+  path.slice(0, Math.max(path.lastIndexOf('/'), 0)) || text().phone.overview.mainFolder;
 
 interface FileProps {
   volume: string;
@@ -34,7 +36,7 @@ export function Thumbnail({ volume, id, isVideo }: FileProps) {
   return (
     <View style={styles.thumbnail}>
       {source && <Image source={{ uri: source }} style={StyleSheet.absoluteFill} />}
-      {isVideo && <Text style={styles.video}>Video</Text>}
+      {isVideo && <Text style={styles.video}>{text().phone.overview.video}</Text>}
     </View>
   );
 }
@@ -60,13 +62,13 @@ export function FileRow({ path, size, note, badge, onPress, ...file }: FileRowPr
       <Thumbnail {...file} />
       <View style={styles.text}>
         <Text numberOfLines={1} style={styles.name}>
-          {nameOf(path)}
+          {ltr(nameOf(path))}
         </Text>
         {badge ? (
           <Badge text={badge.text} tone={badge.tone} />
         ) : (
           <Text numberOfLines={1} style={styles.detail}>
-            {note ?? folderOf(path)}
+            {note ?? ltr(folderOf(path))}
           </Text>
         )}
       </View>

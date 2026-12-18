@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { rightToLeft, text } from './i18n';
 import { type Palette, palettes } from './palette';
 
 /** The colours of the current mode, light or dark (BR-UI-01). */
@@ -207,7 +208,14 @@ export function TopBar({ title, onBack, children }: TopBarProps) {
   const styles = useStyles();
   return (
     <View style={styles.topBar}>
-      {onBack && <IconButton label="Back" glyph="←" onPress={onBack} />}
+      {onBack && (
+        <IconButton
+          label={text().common.back}
+          // The arrow points back, whichever way the language reads.
+          glyph={rightToLeft() ? '→' : '←'}
+          onPress={onBack}
+        />
+      )}
       <Text accessibilityRole="header" numberOfLines={1} style={styles.barTitle}>
         {title}
       </Text>

@@ -129,6 +129,11 @@ declare class MediaScanner extends NativeModule<{
   notificationsEnabled(): boolean;
   openNotificationSettings(): void;
 
+  /** The chosen language, or "auto", and the system's languages. */
+  getLanguage(): { choice: string; system: string[] };
+  /** "auto", "en", "fr" or "ar". Refused while a scan runs. */
+  setLanguage(choice: string): void;
+
   /** "auto", "light" or "dark". */
   getAppearance(): string;
   setAppearance(appearance: 'auto' | 'light' | 'dark'): void;

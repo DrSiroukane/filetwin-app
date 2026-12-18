@@ -3,16 +3,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { BackHandler, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import MediaScanner, { type Overview } from '../modules/media-scanner';
 import { FileRow, ROW_HEIGHT } from './files';
-import { LABELS, labelFiles, share } from './overview';
+import { text } from './i18n';
+import { labelFiles, share } from './overview';
 import { formatBytes, formatFiles, messageOf } from './text';
 import { Body, TopBar, themed } from './ui';
 
 type Tab = 'largest' | 'folders' | 'years';
-const TABS: [Tab, string][] = [
-  ['largest', 'Largest'],
-  ['folders', 'Folders'],
-  ['years', 'Years'],
-];
+const TABS: Tab[] = ['largest', 'folders', 'years'];
 
 function Bar({
   label,
@@ -30,7 +27,7 @@ function Bar({
     <View
       style={styles.bar}
       accessible
-      accessibilityLabel={`${label}: ${formatFiles(files)}, ${formatBytes(bytes)}`}
+      accessibilityLabel={text().phone.overview.bar(label, files, bytes)}
     >
       <View style={styles.barText}>
         <Text numberOfLines={2} style={styles.barLabel}>
@@ -54,7 +51,7 @@ const TONES = {
 } as const;
 
 const badgeOf = (result: ResultRecord['result'] | undefined) =>
-  result && { text: LABELS[result], tone: TONES[result] };
+  result && { text: text().phone.overview.results[result], tone: TONES[result] };
 
 interface OverviewScreenProps {
   overview: Overview;
@@ -66,12 +63,13 @@ interface OverviewScreenProps {
 export function OverviewScreen({ overview, records, onClose }: OverviewScreenProps) {
   const styles = useStyles();
   const [view, setView] = useState<Tab>('largest');
+  const t = text().phone.overview;
   const [error, setError] = useState<string | null>(null);
   const labels = useMemo(() => labelFiles(overview.largest, records), [overview, records]);
   const { folders, years, largest, otherFolders } = overview;
   const totals =
     view === 'folders'
-      ? folders.map(({ name, ...total }) => ({ ...total, label: name || 'Main folder' }))
+      ? folders.map(({ name, ...total }) => ({ ...total, label: name || t.mainFolder }))
       : years.map(({ year, ...total }) => ({ ...total, label: String(year) }));
   const biggest = Math.max(0, ...totals.map((total) => total.bytes));
 
@@ -94,13 +92,13 @@ export function OverviewScreen({ overview, records, onClose }: OverviewScreenPro
 
   return (
     <View style={styles.screen}>
-      <TopBar title="What takes space" onBack={onClose} />
+      <TopBar title={t.title} onBack={onClose} />
       <View style={styles.heading}>
-        <Body tone="muted">Photos and videos only. Tap a file to open it in your gallery.</Body>
+        <Body tone="muted">{t.intro}</Body>
         {error && <Body tone="error">{error}</Body>}
       </View>
       <View accessibilityRole="tablist" style={styles.tabs}>
-        {TABS.map(([name, label]) => (
+        {TABS.map((name) => (
           <Pressable
             key={name}
             accessibilityRole="tab"
@@ -108,7 +106,9 @@ export function OverviewScreen({ overview, records, onClose }: OverviewScreenPro
             onPress={() => setView(name)}
             style={[styles.tab, name === view && styles.selected]}
           >
-            <Text style={[styles.tabLabel, name === view && styles.selectedLabel]}>{label}</Text>
+            <Text style={[styles.tabLabel, name === view && styles.selectedLabel]}>
+              {t.tabs[name]}
+            </Text>
           </Pressable>
         ))}
       </View>
@@ -126,7 +126,7 @@ export function OverviewScreen({ overview, records, onClose }: OverviewScreenPro
               onPress={() => show(item.volume, item.id, item.isVideo)}
             />
           )}
-          ListEmptyComponent={<Text style={styles.empty}>No photos or videos</Text>}
+          ListEmptyComponent={<Text style={styles.empty}>{t.none}</Text>}
         />
       )}
       {view !== 'largest' && (
@@ -140,12 +140,10 @@ export function OverviewScreen({ overview, records, onClose }: OverviewScreenPro
           )}
           ListFooterComponent={
             view === 'folders' && otherFolders > 0 ? (
-              <Text style={styles.empty}>
-                And {otherFolders} smaller {otherFolders === 1 ? 'folder' : 'folders'}
-              </Text>
+              <Text style={styles.empty}>{t.smaller(otherFolders)}</Text>
             ) : undefined
           }
-          ListEmptyComponent={<Text style={styles.empty}>No photos or videos</Text>}
+          ListEmptyComponent={<Text style={styles.empty}>{t.none}</Text>}
         />
       )}
     </View>

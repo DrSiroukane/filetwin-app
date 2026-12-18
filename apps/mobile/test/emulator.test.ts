@@ -148,11 +148,11 @@ it('shows what takes space before any scan', async () => {
   const names = screen().map((node) => node.text);
   expect(names.indexOf('huge.mp4')).toBeLessThan(names.indexOf('large.mp4'));
   await tap('Folders');
-  await waitFor(/^DCIM\/FileTwinTest: 8 files, 1\.4 GB$/);
+  await waitFor(/^DCIM\/FileTwinTest: 8 files, 1\.\d\d GB$/);
   await waitFor(/^DCIM\/FileTwinTest\/album: 1 file, /);
   await tap('Years');
   // The photos were taken in 2026, and the videos have no date but were made today.
-  await waitFor(/^2026: 9 files, 1\.4 GB$/);
+  await waitFor(/^2026: 9 files, 1\.\d\d GB$/);
   await tap('Back');
   await waitFor('Start scan');
 });
@@ -495,9 +495,18 @@ describe('in the background', () => {
     expect(isScanning()).toBe(true);
     shell('cmd statusbar expand-notifications');
     await sleep(1500);
-    // Other notifications can leave this one collapsed, which hides its button.
-    if (!screen().some(({ text }) => text === 'Stop')) await tap('Expand');
-    await tap('Stop');
+    // Other notifications can leave this one collapsed, which hides its button. Its own
+    // Expand is the one nearest its title. Scrolling would close the shade.
+    if (!screen().some(({ text }) => text === 'Stop')) {
+      const nodes = screen();
+      const title = nodes.find(({ text }) => text === 'Scanning photos and videos');
+      const expand = nodes
+        .filter(({ text }) => text === 'Expand')
+        .sort((a, b) => Math.abs(a.y - (title?.y ?? 0)) - Math.abs(b.y - (title?.y ?? 0)))[0];
+      if (expand) shell(`input tap ${Math.round(expand.x)} ${Math.round(expand.y)}`);
+    }
+    const stop = await waitFor('Stop', 5);
+    shell(`input tap ${Math.round(stop.x)} ${Math.round(stop.y)}`);
     await until(() => !isScanning(), 20);
     shell('cmd statusbar collapse');
     expect(notifications()).not.toContain('Scan finished');
@@ -576,6 +585,42 @@ describe('settings', () => {
     expect(shell(`ls ${REPORTS}`).trim()).toMatch(/\.filetwin\.gz$/);
     await tap('Back');
     await waitFor('FileTwin');
+  });
+});
+
+describe('languages', () => {
+  it('BR-UI-05, BR-UI-06: Arabic reads right to left, with paths left to right', async () => {
+    shell(`am force-stop ${APP}`);
+    open();
+    await waitFor('FileTwin');
+    await tap('Settings');
+    await tap('العربية');
+    // The question is asked in the language being left.
+    await waitFor('Restart FileTwin?');
+    await tap(/^restart$/i);
+
+    // FileTwin starts again in Arabic. The bar is mirrored: its Settings button is on the left.
+    const gear = await waitFor('الإعدادات', 40);
+    expect(gear.x).toBeLessThan(540);
+    // A saved report's path stays left to right, isolated from the Arabic around it.
+    shell(`rm -rf ${REPORTS}`);
+    await tap('حفظ في التنزيلات');
+    const saved = await waitFor(/^حُفظ باسم /);
+    expect(saved.raw).toContain('\u2066Download/FileTwin/');
+    const shots = process.env.SCREENSHOTS ?? local;
+    writeFileSync(join(shots, 'arabic.png'), adbBytes(['exec-out', 'screencap', '-p']));
+
+    // Back to the system's language.
+    scrollToTop();
+    await tap('الإعدادات');
+    // Sizes as in Algeria: a decimal comma and two decimals (BR-UI-07).
+    await waitForAnywhere(/^حجم ما قُرئ: \d+,\d\d (KB|MB)$/);
+    scrollToTop();
+    await tap('تلقائية');
+    await waitFor('إعادة تشغيل FileTwin؟');
+    await tap('إعادة التشغيل');
+    const english = await waitFor('Settings', 40);
+    expect(english.x).toBeGreaterThan(540);
   });
 });
 

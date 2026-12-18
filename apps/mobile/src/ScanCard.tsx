@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import MediaScanner, { type Progress, type Status } from '../modules/media-scanner';
 import { askForNotifications } from './access';
+import { text } from './i18n';
 import {
   explainStop,
   explainUnread,
@@ -14,23 +15,14 @@ import {
 import { Body, Button, Card, Notice, ProgressBar, Row } from './ui';
 
 function Running({ progress }: { progress: Progress }) {
-  if (progress.phase === 'listing') return <Body>Listing your photos and videos…</Body>;
+  const t = text().phone.scan;
+  if (progress.phase === 'listing') return <Body>{t.listing}</Body>;
   const { phase, filesDone, filesTotal, bytesDone, bytesTotal } = progress;
   return (
     <>
       <ProgressBar value={bytesTotal > 0 ? bytesDone / bytesTotal : 0} />
-      <Body>
-        {formatCount(filesDone)} of {formatFiles(filesTotal)}, {formatBytes(bytesDone)} of{' '}
-        {formatBytes(bytesTotal)}
-      </Body>
-      {phase === 'cooling' ? (
-        <Notice>The phone is too hot. The scan continues when it has cooled down.</Notice>
-      ) : (
-        <Body tone="muted">
-          You can leave the app or turn off the screen. If the scan stops, you can continue it later
-          without starting again.
-        </Body>
-      )}
+      <Body>{t.progress(filesDone, filesTotal, bytesDone, bytesTotal)}</Body>
+      {phase === 'cooling' ? <Notice>{t.cooling}</Notice> : <Body tone="muted">{t.leave}</Body>}
     </>
   );
 }
@@ -38,7 +30,8 @@ function Running({ progress }: { progress: Progress }) {
 export function ScanCard({ status }: { status: Status }) {
   const [error, setError] = useState<string | null>(null);
   const { progress, lastScan, totals } = status;
-  const failure = error ?? status.failure;
+  const failure = error ?? (status.failure && messageOf(new Error(status.failure)));
+  const t = text().phone.scan;
   const start = (fromScratch: boolean) => () => {
     setError(null);
     askForNotifications()
@@ -48,9 +41,9 @@ export function ScanCard({ status }: { status: Status }) {
 
   if (progress) {
     return (
-      <Card title="Scanning">
+      <Card title={t.scanning}>
         <Running progress={progress} />
-        <Button label="Stop" secondary onPress={() => MediaScanner.stop()} />
+        <Button label={t.stop} secondary onPress={() => MediaScanner.stop()} />
       </Card>
     );
   }
@@ -61,12 +54,12 @@ export function ScanCard({ status }: { status: Status }) {
   const reasons = [...new Set(unread.map((total) => total.state))];
 
   return (
-    <Card title="Scan">
+    <Card title={t.title}>
       {lastScan ? (
         <>
-          <Row label="Last scan" value={formatDate(lastScan.startedAt)} />
-          <Row label="Ready to compare" value={formatFiles(ready.files)} />
-          {pending.files > 0 && <Row label="Still to read" value={formatFiles(pending.files)} />}
+          <Row label={t.last} value={formatDate(lastScan.startedAt)} />
+          <Row label={t.ready} value={formatFiles(ready.files)} />
+          {pending.files > 0 && <Row label={t.pending} value={formatFiles(pending.files)} />}
           {reasons.map((reason) => (
             <Row
               key={reason}
@@ -75,21 +68,17 @@ export function ScanCard({ status }: { status: Status }) {
             />
           ))}
           {!lastScan.complete && <Notice>{explainStop(status.stopReason)}</Notice>}
-          {lastScan.partialAccess && (
-            <Notice>This scan covers only the photos and videos you selected for FileTwin.</Notice>
-          )}
+          {lastScan.partialAccess && <Notice>{t.partial}</Notice>}
         </>
       ) : (
-        <Body>
-          The first scan reads every photo and video once. Later scans only read new ones.
-        </Body>
+        <Body>{t.first}</Body>
       )}
-      {failure && <Body tone="error">The scan failed: {failure}</Body>}
+      {failure && <Body tone="error">{t.failed(failure)}</Body>}
       <Button
-        label={!lastScan ? 'Start scan' : lastScan.complete ? 'Scan again' : 'Continue scan'}
+        label={!lastScan ? t.start : lastScan.complete ? t.again : t.continue}
         onPress={start(false)}
       />
-      {lastScan && <Button label="Read every file again" secondary onPress={start(true)} />}
+      {lastScan && <Button label={t.readAgain} secondary onPress={start(true)} />}
     </Card>
   );
 }

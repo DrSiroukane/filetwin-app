@@ -9,6 +9,7 @@ export default defineConfig({
       'test/overview.test.ts',
       'test/contrast.test.ts',
       'test/licences.test.ts',
+      'test/no-english.test.ts',
     ],
   },
 });

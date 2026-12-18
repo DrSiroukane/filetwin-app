@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { text } from './i18n';
 import licences from './licences.json';
 import { TopBar, themed } from './ui';
 
@@ -9,7 +10,7 @@ export function LicencesScreen({ onClose }: { onClose: () => void }) {
   const [open, setOpen] = useState<string | null>(null);
   return (
     <>
-      <TopBar title="Licences" onBack={onClose} />
+      <TopBar title={text().phone.settings.licences.title} onBack={onClose} />
       <FlatList
         data={licences}
         keyExtractor={(entry) => `${entry.name}@${entry.version}`}

@@ -1,5 +1,6 @@
 import { ReportError, type ResultHeader, ResultReader, type ResultRecord } from '@filetwin/core';
 import type { CurrentFiles } from '../modules/media-scanner';
+import { text } from './i18n';
 
 export interface Results {
   header: ResultHeader;
@@ -20,18 +21,13 @@ export async function readResults(nextPiece: () => Promise<string | null>): Prom
   }
 }
 
-export const DAMAGED =
-  'This file is damaged, or is not from FileTwin. Please copy it from the computer again.';
+export const damaged = () => text().phone.results.damaged;
 
 function describe(error: unknown): string {
   const problem = error instanceof ReportError ? error.problem : undefined;
-  if (problem === 'unsupported-version') {
-    return 'This file was made by a newer version of FileTwin. Please update this app.';
-  }
-  if (problem === 'not-a-report') {
-    return 'This isn\'t a results file. On the computer, choose "Save for phone" in FileTwin.';
-  }
-  return DAMAGED;
+  if (problem === 'unsupported-version') return text().phone.results.newer;
+  if (problem === 'not-a-report') return text().phone.results.notResults;
+  return damaged();
 }
 
 /** "changed" is for files that are different now from when they were scanned. */
@@ -101,27 +97,13 @@ export function select(items: Item[], group: Group, sort: Sort): Item[] {
   return sort === 'size' ? selected.sort((a, b) => b.record.size - a.record.size) : selected;
 }
 
-const REASONS: Record<string, string> = {
-  'empty-file': 'The file is empty',
-  'phone-file-unread': 'FileTwin could not read this file during the scan',
-  'different-algorithm': 'The two apps could not compare this file. Update both',
-  'computer-files-unread': 'A possible copy on the computer could not be read',
-  'scan-incomplete': 'Part of the chosen folders was not searched',
-  'newer-version': 'The computer used a newer version of FileTwin. Update this app',
-};
-
-const CLUES: Record<string, string> = {
-  'capture-time': 'Same capture time',
-  'recording-time': 'Same recording time',
-  proportions: 'Same proportions',
-  duration: 'Same length',
-  name: 'Same name',
-  'modified-time': 'Same modified time',
-};
-
 /** Why a computer file is probably another version, in plain words. */
-export const explainClues = (clues: readonly string[]) =>
-  clues.map((clue) => CLUES[clue] ?? clue).join(', ');
+export function explainClues(clues: readonly string[]) {
+  const names: Record<string, string> = text().common.clues;
+  return clues.map((clue) => names[clue] ?? clue).join(text().common.listSeparator);
+}
 
-export const explainReason = (reason: string | undefined) =>
-  REASONS[reason ?? ''] ?? 'This file could not be compared';
+export function explainReason(reason: string | undefined) {
+  const reasons: Record<string, string> = text().phone.results.reasons;
+  return reasons[reason ?? ''] ?? text().phone.results.reasons.other;
+}

@@ -4,14 +4,14 @@ import { explainStop, formatBytes, formatFiles } from '../src/text';
 it.each([
   [0, '0 B'],
   [999, '999 B'],
-  [1000, '1.0 KB'],
-  [66_728, '66.7 KB'],
-  [999_499, '999 KB'],
-  [999_950, '1.0 MB'],
-  [4_182_201, '4.2 MB'],
-  [123_456_789_000, '123 GB'],
-  [5e15, '5000 TB'],
-])('%i bytes is %s', (bytes, expected) => {
+  [1000, '1.00 KB'],
+  [66_728, '66.73 KB'],
+  [999_499, '999.50 KB'],
+  [999_995, '1.00 MB'],
+  [4_182_201, '4.18 MB'],
+  [123_456_789_000, '123.46 GB'],
+  [5e15, '5,000.00 TB'],
+])('BR-UI-07: %i bytes is %s, as on the computer', (bytes, expected) => {
   expect(formatBytes(bytes)).toBe(expected);
 });
 

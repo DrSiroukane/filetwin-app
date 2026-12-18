@@ -2,18 +2,16 @@ import * as DocumentPicker from 'expo-document-picker';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import MediaScanner from '../modules/media-scanner';
-import { DAMAGED, type Results, readResults } from './results';
+import { text } from './i18n';
+import { damaged, type Results, readResults } from './results';
 import { messageOf } from './text';
-
-const NOT_OPENED =
-  'FileTwin was not allowed to open this file. In FileTwin, tap "Open results" and choose it there.';
 
 const load = async (isCandidate: boolean) => {
   try {
     await MediaScanner.openResults(isCandidate);
   } catch (cause) {
     // Android's own message, such as "Not in GZIP format", would mean nothing to the user.
-    throw new Error(DAMAGED, { cause });
+    throw new Error(damaged(), { cause });
   }
   return readResults(() => MediaScanner.readResults());
 };
@@ -48,7 +46,7 @@ export function useResults() {
         try {
           await MediaScanner.importResults(uri);
         } catch (cause) {
-          throw new Error(NOT_OPENED, { cause });
+          throw new Error(text().phone.results.notOpened, { cause });
         }
         try {
           const loaded = await load(true);
