@@ -17,7 +17,7 @@ const WIDTH = 240;
 
 /** A menu at the pointer, used with the keyboard as Windows menus are. */
 export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
-  const menu = useRef<HTMLUListElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // Focus goes back where it was, such as the row the menu is for.
     const before = document.activeElement as HTMLElement | null;
@@ -51,7 +51,7 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
   };
 
   return (
-    <ul
+    <div
       ref={menu}
       role="menu"
       className="menu"
@@ -63,19 +63,18 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
       }}
     >
       {items.map((item) => (
-        <li key={item.label} role="none">
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              onClose();
-              item.run();
-            }}
-          >
-            {item.label}
-          </button>
-        </li>
+        <button
+          key={item.label}
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            onClose();
+            item.run();
+          }}
+        >
+          {item.label}
+        </button>
       ))}
-    </ul>
+    </div>
   );
 }
