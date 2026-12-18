@@ -68,6 +68,38 @@ export const ar = (f: Format): Messages => {
       language: { title: 'اللغة', auto: 'تلقائية' },
       listSeparator: '، ',
       sides: { a: 'أ', b: 'ب' },
+      browse: {
+        views: {
+          label: 'العرض',
+          grid: 'شبكة',
+          list: 'قائمة',
+          details: 'تفاصيل',
+          folders: 'مجلدات',
+        },
+        sort: {
+          label: 'الترتيب حسب',
+          size: 'الحجم',
+          name: 'الاسم',
+          date: 'التاريخ',
+          folder: 'المجلد',
+        },
+        reverse: 'عكس الترتيب',
+        filters: 'التصفية',
+        kind: 'النوع',
+        allKinds: 'كل الأنواع',
+        year: 'السنة',
+        allYears: 'كل السنوات',
+        noDate: 'بلا تاريخ',
+        clear: 'إلغاء التصفية',
+        shown: (count: number, bytes: number) => `${files(count)}، ${f.bytes(bytes)}`,
+      },
+      coverage: {
+        amount: (copied: number, all: number, bytes: number, allBytes: number) =>
+          `${f.count(copied)} من ${files(all)} · ${f.bytes(bytes)} من ${f.bytes(allBytes)}`,
+        probable: (count: number) =>
+          `لم تُحتسب: ${files(count)} لها نسخة أخرى محتملة، وهي ليست نسخة مطابقة.`,
+        identicalOnly: 'تُحتسب النسخ المطابقة فقط.',
+      },
     },
     desktop: {
       modes: { label: 'ما الذي تقارنه', phone: 'الهاتف والحاسوب', folders: 'مجلدان' },
@@ -157,15 +189,29 @@ export const ar = (f: Format): Messages => {
         tabs: 'النتائج',
         searched: (folders: string[]) => `بُحث في: ${folders.map(ltr).join('، ')}`,
         search: 'ابحث في الأسماء والمجلدات',
-        sortBy: 'الترتيب حسب',
-        sort: { path: 'المجلد', size: 'الأكبر أولًا', date: 'الأحدث أولًا' },
         saveForPhone: 'حفظ للهاتف',
         saveTable: 'حفظ كجدول',
         saved: (path: string) => `حُفظ باسم ${ltr(path)}`,
         savedForPhone: (path: string) =>
           `حُفظ باسم ${ltr(path)}. انسخه إلى هاتفك وافتحه في FileTwin هناك.`,
         showInFolder: 'إظهار في المجلد',
-        view: { label: 'العرض', list: 'قائمة', folders: 'مجلدات' },
+        columns: {
+          name: 'الاسم',
+          folder: 'المجلد',
+          size: 'الحجم',
+          date: 'تاريخ التعديل',
+          note: {
+            identical: 'النسخة',
+            probable: 'النسخة المحتملة',
+            'not-checked': 'السبب',
+            'not-found': '',
+          },
+        },
+        sharePhone: (percent: string) => `${percent} من ملفات الهاتف موجودة على هذا الحاسوب`,
+        shareSide: (percent: string, side: string, other: string) =>
+          `${percent} من ملفات الجانب ${side} موجودة في الجانب ${other}`,
+        cloudOnly: 'في السحابة فقط، لذا لا تظهر صورة',
+        grid: 'الملفات كصور',
         tree: 'الملفات حسب المجلد',
         moreInFolder: (shown: number, total: number) =>
           `يُعرض ${f.count(shown)} من ${files(total)} في هذا المجلد. ابحث للعثور على البقية.`,
@@ -368,7 +414,13 @@ export const ar = (f: Format): Messages => {
       toastClose: 'إغلاق الرسالة',
     },
     phone: {
-      settingsButton: 'الإعدادات',
+      tabs: {
+        label: 'الأقسام',
+        home: 'الرئيسية',
+        results: 'النتائج',
+        space: 'المساحة',
+        settings: 'الإعدادات',
+      },
       home: {
         title: 'الصور والفيديوهات',
         photos: (count: number) => `الصور، ${files(count)}`,
@@ -376,7 +428,12 @@ export const ar = (f: Format): Messages => {
         free: 'المساحة الحرة في الهاتف',
         freeValue: (free: number, total: number) => `${f.bytes(free)} من ${f.bytes(total)}`,
         notIncluded: 'لا تُحتسب التطبيقات والمستندات وملفات النظام.',
-        seeSpace: 'عرض ما يشغل المساحة',
+        summaryTitle: 'موجود على حاسوبك',
+        share: 'من صورك وفيديوهاتك',
+        shareLabel: (percent: string) => `${percent} من صورك وفيديوهاتك موجودة على حاسوبك`,
+        noResults: 'افحص، ثم أرسل التقرير إلى حاسوبك، ثم افتح نتائجه هنا لترى ما هو موجود عليه.',
+        seeResults: 'عرض النتائج',
+        step: (n: number) => `الخطوة ${f.count(n)}`,
       },
       access: {
         title: 'اسمح لـ FileTwin برؤية صورك وفيديوهاتك',
@@ -474,13 +531,13 @@ export const ar = (f: Format): Messages => {
           `لا يوجد أي من هذه الملفات على هذا الهاتف. النتائج تخص: ${device}.`,
         missing: (count: number) =>
           `${files(count)} من النتائج لم تعد على هذا الهاتف، أو ليست مشاركة مع FileTwin.`,
-        view: { list: 'قائمة', folders: 'مجلدات' },
+        search: 'ابحث في الأسماء والمجلدات',
+        kinds: { photos: 'الصور', videos: 'الفيديوهات' },
+        item: (name: string, size: number, date: string) => `${name}، ${f.bytes(size)}، ${date}`,
         allFolders: 'كل المجلدات',
         folder: (name: string, count: number, bytes: number) =>
           `${name}: ${files(count)}، ${f.bytes(bytes)}`,
         noAccess: 'ليس لدى FileTwin وصول إلى صورك وفيديوهاتك.',
-        bySize: 'الأكبر أولًا. الترتيب حسب المجلد',
-        byFolder: 'حسب المجلد. الترتيب حسب الحجم',
         noFiles: 'لا توجد ملفات',
         tab: (label: string, count: number) => `${label}: ${files(count)}`,
         suggestion: (clues: string, size: number, date: string) =>

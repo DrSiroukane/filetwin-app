@@ -40,7 +40,7 @@ export function LicencesScreen({ onClose }: { onClose: () => void }) {
 
 const useStyles = themed((colors) =>
   StyleSheet.create({
-    content: { paddingHorizontal: 16, paddingBottom: 72 },
+    content: { paddingHorizontal: 16, paddingBottom: 16 },
     entry: {
       paddingVertical: 12,
       borderBottomWidth: StyleSheet.hairlineWidth,

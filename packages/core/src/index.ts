@@ -1,4 +1,6 @@
+export * from './browse';
 export * from './compare';
+export * from './coverage';
 export * from './folders';
 export * from './format';
 export * from './kinds';

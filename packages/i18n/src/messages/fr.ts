@@ -37,6 +37,32 @@ export const fr = (f: Format): Messages => {
       language: { title: 'Langue', auto: 'Automatique' },
       listSeparator: ', ',
       sides: { a: 'A', b: 'B' },
+      browse: {
+        views: {
+          label: 'Affichage',
+          grid: 'Grille',
+          list: 'Liste',
+          details: 'Détails',
+          folders: 'Dossiers',
+        },
+        sort: { label: 'Trier par', size: 'Taille', name: 'Nom', date: 'Date', folder: 'Dossier' },
+        reverse: "Inverser l'ordre",
+        filters: 'Filtres',
+        kind: 'Type',
+        allKinds: 'Tous les types',
+        year: 'Année',
+        allYears: 'Toutes les années',
+        noDate: 'Sans date',
+        clear: 'Effacer les filtres',
+        shown: (count: number, bytes: number) => `${files(count)}, ${f.bytes(bytes)}`,
+      },
+      coverage: {
+        amount: (copied: number, all: number, bytes: number, allBytes: number) =>
+          `${f.count(copied)} sur ${files(all)} · ${f.bytes(bytes)} sur ${f.bytes(allBytes)}`,
+        probable: (count: number) =>
+          `Non comptés : ${files(count)} avec une autre version probable, qui n'est pas une copie.`,
+        identicalOnly: 'Seules les copies identiques comptent.',
+      },
     },
     desktop: {
       modes: {
@@ -140,19 +166,30 @@ export const fr = (f: Format): Messages => {
         tabs: 'Résultats',
         searched: (folders: string[]) => `Parcouru : ${folders.map(ltr).join(', ')}`,
         search: 'Chercher des noms et des dossiers',
-        sortBy: 'Trier par',
-        sort: {
-          path: 'Dossier',
-          size: "Les plus grands d'abord",
-          date: "Les plus récents d'abord",
-        },
         saveForPhone: 'Enregistrer pour le téléphone',
         saveTable: 'Enregistrer en tableau',
         saved: (path: string) => `Enregistré sous ${ltr(path)}`,
         savedForPhone: (path: string) =>
           `Enregistré sous ${ltr(path)}. Copiez-le sur votre téléphone et ouvrez-le dans FileTwin.`,
         showInFolder: 'Afficher dans le dossier',
-        view: { label: 'Afficher en', list: 'Liste', folders: 'Dossiers' },
+        columns: {
+          name: 'Nom',
+          folder: 'Dossier',
+          size: 'Taille',
+          date: 'Modifié',
+          note: {
+            identical: 'Copie',
+            probable: 'Version probable',
+            'not-checked': 'Pourquoi',
+            'not-found': '',
+          },
+        },
+        sharePhone: (percent: string) =>
+          `${percent} des fichiers du téléphone sont sur cet ordinateur`,
+        shareSide: (percent: string, side: string, other: string) =>
+          `${percent} des fichiers du côté ${side} sont dans le côté ${other}`,
+        cloudOnly: 'Seulement dans le cloud, donc sans aperçu',
+        grid: 'Fichiers en images',
         tree: 'Fichiers par dossier',
         moreInFolder: (shown: number, total: number) =>
           `${f.count(shown)} affichés sur ${files(total)} dans ce dossier. Cherchez pour trouver les autres.`,
@@ -365,7 +402,13 @@ export const fr = (f: Format): Messages => {
       toastClose: 'Fermer le message',
     },
     phone: {
-      settingsButton: 'Paramètres',
+      tabs: {
+        label: 'Sections',
+        home: 'Accueil',
+        results: 'Résultats',
+        space: 'Espace',
+        settings: 'Paramètres',
+      },
       home: {
         title: 'Photos et vidéos',
         photos: (count: number) => `Photos, ${files(count)}`,
@@ -373,7 +416,14 @@ export const fr = (f: Format): Messages => {
         free: 'Libre sur le téléphone',
         freeValue: (free: number, total: number) => `${f.bytes(free)} sur ${f.bytes(total)}`,
         notIncluded: 'Les applications, documents et fichiers système ne sont pas comptés.',
-        seeSpace: 'Voir ce qui prend de la place',
+        summaryTitle: 'Déjà sur votre ordinateur',
+        share: 'de vos photos et vidéos',
+        shareLabel: (percent: string) =>
+          `${percent} de vos photos et vidéos sont déjà sur votre ordinateur`,
+        noResults:
+          "Analysez, envoyez le rapport à votre ordinateur, puis ouvrez ses résultats ici pour voir ce qu'il a déjà.",
+        seeResults: 'Voir les résultats',
+        step: (n: number) => `Étape ${f.count(n)}`,
       },
       access: {
         title: 'Laissez FileTwin voir vos photos et vidéos',
@@ -482,13 +532,13 @@ export const fr = (f: Format): Messages => {
             one: `${files(count)} des résultats n’est plus sur ce téléphone, ou n’est pas partagé avec FileTwin.`,
             other: `${files(count)} des résultats ne sont plus sur ce téléphone, ou ne sont pas partagés avec FileTwin.`,
           }),
-        view: { list: 'Liste', folders: 'Dossiers' },
+        search: 'Chercher des noms et des dossiers',
+        kinds: { photos: 'Photos', videos: 'Vidéos' },
+        item: (name: string, size: number, date: string) => `${name}, ${f.bytes(size)}, ${date}`,
         allFolders: 'Tous les dossiers',
         folder: (name: string, count: number, bytes: number) =>
           `${name} : ${files(count)}, ${f.bytes(bytes)}`,
         noAccess: 'FileTwin n’a pas accès à vos photos et vidéos.',
-        bySize: 'Les plus grands d’abord. Trier par dossier',
-        byFolder: 'Par dossier. Trier par taille',
         noFiles: 'Aucun fichier',
         tab: (label: string, count: number) => `${label} : ${files(count)}`,
         suggestion: (clues: string, size: number, date: string) =>

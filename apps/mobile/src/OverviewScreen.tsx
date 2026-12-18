@@ -1,12 +1,12 @@
 import type { ResultRecord } from '@filetwin/core';
-import { useEffect, useMemo, useState } from 'react';
-import { BackHandler, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import MediaScanner, { type Overview } from '../modules/media-scanner';
 import { FileRow, ROW_HEIGHT } from './files';
 import { text } from './i18n';
 import { labelFiles, share } from './overview';
 import { formatBytes, formatFiles, messageOf } from './text';
-import { Body, TopBar, themed } from './ui';
+import { Body, Row, TopBar, themed } from './ui';
 
 type Tab = 'largest' | 'folders' | 'years';
 const TABS: Tab[] = ['largest', 'folders', 'years'];
@@ -57,13 +57,14 @@ interface OverviewScreenProps {
   overview: Overview;
   /** The last results from the computer, to say which large files have a copy. */
   records: ResultRecord[] | undefined;
-  onClose: () => void;
 }
 
-export function OverviewScreen({ overview, records, onClose }: OverviewScreenProps) {
+/** The Space tab: how much the photos and videos take, and where. */
+export function OverviewScreen({ overview, records }: OverviewScreenProps) {
   const styles = useStyles();
   const [view, setView] = useState<Tab>('largest');
   const t = text().phone.overview;
+  const home = text().phone.home;
   const [error, setError] = useState<string | null>(null);
   const labels = useMemo(() => labelFiles(overview.largest, records), [overview, records]);
   const { folders, years, largest, otherFolders } = overview;
@@ -72,14 +73,6 @@ export function OverviewScreen({ overview, records, onClose }: OverviewScreenPro
       ? folders.map(({ name, ...total }) => ({ ...total, label: name || t.mainFolder }))
       : years.map(({ year, ...total }) => ({ ...total, label: String(year) }));
   const biggest = Math.max(0, ...totals.map((total) => total.bytes));
-
-  useEffect(() => {
-    const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      onClose();
-      return true;
-    });
-    return () => back.remove();
-  }, [onClose]);
 
   const show = (volume: string, id: number, isVideo: boolean) => {
     try {
@@ -92,8 +85,23 @@ export function OverviewScreen({ overview, records, onClose }: OverviewScreenPro
 
   return (
     <View style={styles.screen}>
-      <TopBar title={t.title} onBack={onClose} />
+      <TopBar title={t.title} />
       <View style={styles.heading}>
+        <View style={styles.totals}>
+          <Row
+            label={home.photos(overview.photos.files)}
+            value={formatBytes(overview.photos.bytes)}
+          />
+          <Row
+            label={home.videos(overview.videos.files)}
+            value={formatBytes(overview.videos.bytes)}
+          />
+          <Row
+            label={home.free}
+            value={home.freeValue(overview.storage.free, overview.storage.total)}
+          />
+          <Body tone="muted">{home.notIncluded}</Body>
+        </View>
         <Body tone="muted">{t.intro}</Body>
         {error && <Body tone="error">{error}</Body>}
       </View>
@@ -168,7 +176,8 @@ const useStyles = themed((colors) =>
     tabLabel: { fontSize: 15, fontWeight: '600', color: colors.text },
     selectedLabel: { color: colors.onAccent },
     list: { flex: 1, backgroundColor: colors.card },
-    listContent: { paddingBottom: 72 },
+    listContent: { paddingBottom: 16 },
+    totals: { gap: 6, padding: 16, borderRadius: 16, backgroundColor: colors.card },
     empty: { padding: 24, textAlign: 'center', fontSize: 14, color: colors.muted },
     bar: {
       paddingHorizontal: 16,

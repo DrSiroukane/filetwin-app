@@ -1,5 +1,5 @@
 // What the window can ask for, and what it gets back. Everything else is refused.
-import { FILE_KINDS, type FileKind } from '@filetwin/core';
+import { FILE_KINDS, type FileKind, SORTS } from '@filetwin/core';
 import { LANGUAGES, type Language } from '@filetwin/i18n';
 import { z } from 'zod';
 
@@ -26,6 +26,16 @@ export type Appearance = (typeof APPEARANCES)[number];
 export const DIRECTIONS = ['phone', 'a', 'b'] as const;
 export type Direction = (typeof DIRECTIONS)[number];
 
+/** Which files of a direction and group to show (BR-UI-08). */
+const browsing = {
+  direction: z.enum(DIRECTIONS),
+  group: z.enum(RESULT_GROUPS),
+  search: z.string().max(500),
+  /** All kinds if empty. */
+  kinds: z.array(z.enum(FILE_KINDS)).max(FILE_KINDS.length).default([]),
+  year: z.int().min(1000).max(9999).nullable().default(null),
+};
+
 /** Requests answered by the scanner process, with their arguments. */
 export const requestSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('getState') }),
@@ -40,18 +50,16 @@ export const requestSchema = z.discriminatedUnion('type', [
   }),
   z.object({
     type: z.literal('getRows'),
-    direction: z.enum(DIRECTIONS),
-    group: z.enum(RESULT_GROUPS),
-    search: z.string().max(500),
-    sort: z.enum(['path', 'size', 'date']),
+    ...browsing,
+    sort: z.enum(SORTS),
+    /** The opposite of the usual order: largest and newest first, names from A. */
+    reversed: z.boolean().default(false),
     offset: z.int().nonnegative(),
     limit: z.int().positive().max(500),
   }),
   z.object({
     type: z.literal('getFolders'),
-    direction: z.enum(DIRECTIONS),
-    group: z.enum(RESULT_GROUPS),
-    search: z.string().max(500),
+    ...browsing,
     /** "" is the top. */
     folder: z.string().max(8192),
   }),
@@ -65,6 +73,8 @@ export const requestSchema = z.discriminatedUnion('type', [
   }),
 ]);
 export type Request = z.infer<typeof requestSchema>;
+/** What the window sends: the defaults may be left out. */
+export type RequestInput = z.input<typeof requestSchema>;
 
 /** What FileTwin keeps between searches. */
 export interface Storage {
@@ -177,6 +187,15 @@ export interface FolderContents {
   ownFiles: number;
 }
 
+/** A file to make a picture of, or why not. Null if its drive is not connected. */
+export type Thumbnailable = { path: string } | { cloudOnly: true } | null;
+
+/** A picture, or none, and whether that is because the file is only in the cloud. */
+export interface Thumbnail {
+  url: string | null;
+  cloudOnly: boolean;
+}
+
 /** Files shown in one folder. The search finds the others. */
 export const FOLDER_FILES = 500;
 
@@ -184,6 +203,8 @@ export interface Rows {
   total: number;
   bytes: number;
   rows: Row[];
+  /** The years the group's files are from, newest first, to filter by. */
+  years: number[];
 }
 
 /** What both sides know about a photo or video, to compare them. */
@@ -246,10 +267,15 @@ export interface Api {
   removeFolder(id: number): Promise<void>;
   start(fromScratch: boolean): Promise<void>;
   stop(): Promise<void>;
-  getRows(options: Omit<Extract<Request, { type: 'getRows' }>, 'type'>): Promise<Rows>;
+  getRows(options: Omit<Extract<RequestInput, { type: 'getRows' }>, 'type'>): Promise<Rows>;
   getFolders(
-    options: Omit<Extract<Request, { type: 'getFolders' }>, 'type'>,
+    options: Omit<Extract<RequestInput, { type: 'getFolders' }>, 'type'>,
   ): Promise<FolderContents>;
+  /**
+   * A small picture of a checked file, from Windows, as a data address. Never for a file that is
+   * only in the cloud, as making one would download it (BR-SCAN-03).
+   */
+  getThumbnail(index: number): Promise<Thumbnail>;
   getDetails(index: number): Promise<Details | null>;
   /** Says whether a probable match is the same photo or video. Null removes the answer. */
   decide(index: number, suggestion: number, decision: 'same' | 'different' | null): Promise<void>;

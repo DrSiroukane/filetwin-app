@@ -9,13 +9,14 @@ interface ResultsCardProps {
   error: string | null;
   onChoose: () => void;
   onShow: () => void;
+  step?: number;
 }
 
 /** On the first screen: opens the computer's answer. */
-export function ResultsCard({ results, busy, error, onChoose, onShow }: ResultsCardProps) {
+export function ResultsCard({ results, busy, error, onChoose, onShow, step }: ResultsCardProps) {
   const t = text().phone.resultsCard;
   return (
-    <Card title={t.title}>
+    <Card title={t.title} step={step}>
       {results ? (
         <>
           <Row label={t.compared} value={formatDate(Date.parse(results.header.comparedAt))} />

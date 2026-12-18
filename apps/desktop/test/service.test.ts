@@ -73,7 +73,7 @@ async function compareAll(fromScratch = false) {
 async function rows(
   group: ResultGroup | 'probable',
   search = '',
-  sort: 'path' | 'size' | 'date' = 'path',
+  sort: 'folder' | 'size' | 'date' | 'name' = 'folder',
 ) {
   const options = {
     type: 'getRows',
@@ -138,6 +138,37 @@ describe('comparing', () => {
     expect(await names('not-found', '', 'size')).toEqual(['LARGE.jpg', 'medium.jpg', 'small.jpg']);
     expect(await names('not-found', '', 'date')).toEqual(['small.jpg', 'medium.jpg', 'LARGE.jpg']);
     expect(await names('not-found', ' large ')).toEqual(['LARGE.jpg']);
+    expect(await names('not-found', '', 'name')).toEqual(['LARGE.jpg', 'medium.jpg', 'small.jpg']);
+  });
+
+  it('filters by kind and year, and lists the years to choose from', async () => {
+    await importReport([
+      phoneFile('DCIM/a.jpg', 'a', { modifiedAt: '2024-06-03T12:00:00Z' }),
+      phoneFile('DCIM/b.mp4', 'bb', { modifiedAt: '2024-07-01T12:00:00Z' }),
+      phoneFile('DCIM/c.jpg', 'ccc', { modifiedAt: '2026-01-02T12:00:00Z' }),
+    ]);
+    await service.addFolder(disk.root);
+    await compareAll();
+    const get = (filters: object) =>
+      service.handle({
+        type: 'getRows',
+        direction: 'phone',
+        group: 'not-found',
+        search: '',
+        sort: 'date',
+        offset: 0,
+        limit: 10,
+        ...filters,
+      }) as Promise<import('../src/shared/api').Rows>;
+    const all = await get({});
+    expect(all.years).toEqual([2026, 2024]);
+    expect(all.rows.map((row) => row.path)).toEqual(['DCIM/c.jpg', 'DCIM/b.mp4', 'DCIM/a.jpg']);
+    const videos = await get({ kinds: ['videos'] });
+    expect(videos).toMatchObject({ total: 1, bytes: 2, rows: [{ path: 'DCIM/b.mp4' }] });
+    const old = await get({ year: 2024, reversed: true });
+    expect(old.rows.map((row) => row.path)).toEqual(['DCIM/a.jpg', 'DCIM/b.mp4']);
+    // The years stay, to choose another.
+    expect(old.years).toEqual([2026, 2024]);
   });
 
   it('remembers the report and the result after a restart', async () => {
@@ -175,10 +206,10 @@ describe('scanning again', () => {
     disk.write('changed.jpg', 'new');
     utimesSync(disk.path('changed.jpg'), time, time);
     await compareAll();
-    expect(await paths('identical')).toEqual(['DCIM/one', 'DCIM/new']);
+    expect(await paths('identical')).toEqual(['DCIM/new', 'DCIM/one']);
 
     await compareAll(true);
-    expect(await paths('identical')).toEqual(['DCIM/six', 'DCIM/new']);
+    expect(await paths('identical')).toEqual(['DCIM/new', 'DCIM/six']);
   });
 
   it('uses another report without reading the same files again', async () => {
@@ -716,7 +747,14 @@ describe('fromFolder', () => {
 describe('comparing two places', () => {
   type Direction = 'a' | 'b';
   const sideRows = async (direction: Direction, group: ResultGroup) => {
-    const options = { direction, group, search: '', sort: 'path', offset: 0, limit: 500 } as const;
+    const options = {
+      direction,
+      group,
+      search: '',
+      sort: 'folder',
+      offset: 0,
+      limit: 500,
+    } as const;
     return (
       (await service.handle({ type: 'getRows', ...options })) as {
         rows: { path: string; note: string; index: number }[];
@@ -779,6 +817,33 @@ describe('comparing two places', () => {
     ]);
   });
 
+  it('BR-SCAN-03: makes pictures only of files that are on the disk', async () => {
+    disk.write('A/photo.jpg', 'beach');
+    const cloud = disk.write('A/cloud.jpg', '');
+    execFileSync('fsutil', ['sparse', 'setflag', cloud]);
+    truncateSync(cloud, 5000);
+    const later = disk.write('A/later.jpg', 'x'.repeat(5000));
+    disk.write('B/other.jpg', 'sea');
+    await twoFolders();
+    await compareAll();
+    const indexOf = async (group: ResultGroup, name: string) =>
+      (await sideRows('a', group)).find((row) => row.path.endsWith(name))?.index ?? -1;
+    const photo = await indexOf('not-found', 'photo.jpg');
+    expect(await service.thumbnailPath(photo)).toEqual({ path: disk.path('A\\photo.jpg') });
+    // Nothing on B has its size, so it was never needed: it is not found, and still never opened.
+    expect(await service.thumbnailPath(await indexOf('not-found', 'cloud.jpg'))).toEqual({
+      cloudOnly: true,
+    });
+
+    // Freed by the cloud's app after the comparison: it is checked again each time.
+    const freed = await indexOf('not-found', 'later.jpg');
+    expect(await service.thumbnailPath(freed)).toEqual({ path: later });
+    execFileSync('fsutil', ['sparse', 'setflag', later]);
+    execFileSync('fsutil', ['sparse', 'setrange', later, '0', '5000']);
+    expect(await service.thumbnailPath(freed)).toEqual({ cloudOnly: true });
+    // Not a file of this comparison.
+    expect(await service.thumbnailPath(10_000)).toBeNull();
+  });
   it('remembers the mode, the sides and the kinds after a restart', async () => {
     disk.write('A/a.pdf', 'letter');
     disk.write('B/b.pdf', 'letter');
@@ -979,7 +1044,7 @@ describe('BR-UI-03: clearing saved data', () => {
     await service.addFolder(disk.path('A'), 'a');
     await service.addFolder(disk.path('B'), 'b');
     await compareAll();
-    const options = { direction: 'a', group: 'probable', search: '', sort: 'path' } as const;
+    const options = { direction: 'a', group: 'probable', search: '', sort: 'folder' } as const;
     const { rows: found } = (await service.handle({
       type: 'getRows',
       ...options,

@@ -8,7 +8,15 @@ import {
 } from '@filetwin/core';
 import { describe, expect, it } from 'vitest';
 import type { CurrentFiles } from '../modules/media-scanner';
-import { explainClues, explainReason, matchCurrent, readResults, select } from '../src/results';
+import {
+  explainClues,
+  explainReason,
+  FIRST_BROWSING,
+  matchCurrent,
+  readResults,
+  select,
+  summaryOf,
+} from '../src/results';
 
 const modifiedAt = '2026-05-02T10:11:12Z';
 const phoneFile = (path: string, size: number, letter: string): ReportFile => ({
@@ -70,6 +78,7 @@ const onPhone = (present: ReportFile[]): CurrentFiles => ({
   paths: present.map((file) => file.path),
   sizes: present.map((file) => file.size),
   modified: present.map(() => Date.parse(modifiedAt) / 1000),
+  taken: present.map((_, i) => (i === 0 ? 0 : Date.UTC(2020 + i, 0, 15))),
   ids: present.map((_, i) => i + 100),
   videos: present.map(() => false),
 });
@@ -136,10 +145,30 @@ describe('comparing with the phone now', () => {
   it('sorts by size or by folder', async () => {
     const { records } = await readResults(pieces(text));
     const { items } = matchCurrent(records, onPhone(all));
-    const sizes = (sort: 'size' | 'path') =>
-      select(items, 'identical', sort).map((item) => item.record.size);
+    const sizes = (sort: 'size' | 'folder') =>
+      select(items, 'identical', { ...FIRST_BROWSING, sort }).map((item) => item.record.size);
     expect(sizes('size')).toEqual([40, 30, 10]);
-    expect(sizes('path')).toEqual([10, 30, 40]);
+    expect(sizes('folder')).toEqual([10, 30, 40]);
+  });
+
+  it('dates a file when it was taken, or else when it was modified', async () => {
+    const { records } = await readResults(pieces(text));
+    const { items } = matchCurrent(records, onPhone(all));
+    expect(items[0]?.time).toBe(Date.parse(modifiedAt));
+    expect(items[1]?.time).toBe(Date.UTC(2021, 0, 15));
+    const group = items[1]?.group ?? 'identical';
+    const in2021 = select(items, group, { ...FIRST_BROWSING, year: 2021 });
+    expect(in2021.map((item) => item.record.path)).toEqual([items[1]?.record.path]);
+    expect(select(items, group, { ...FIRST_BROWSING, kind: 'videos' })).toEqual([]);
+    expect(select(items, group, { ...FIRST_BROWSING, kind: 'photos' }).length).toBeGreaterThan(0);
+  });
+
+  it('BR-UI-09: counts only identical files in the share on the computer', async () => {
+    const { records } = await readResults(pieces(text));
+    const summary = summaryOf(matchCurrent(records, onPhone(all)));
+    expect(summary.copied.files).toBe(3);
+    expect(summary.share).toBeCloseTo(3 / summary.all.files);
+    expect(summary.all.files).toBeGreaterThan(summary.copied.files);
   });
 });
 

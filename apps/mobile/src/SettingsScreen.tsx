@@ -17,7 +17,8 @@ interface SettingsProps {
   onLicences: () => void;
   /** The language changed without changing direction, so the screens are drawn again. */
   onLanguage: (language: Language) => void;
-  onClose: () => void;
+  /** Shows a back arrow. Without it, Settings is a tab. */
+  onClose?: () => void;
 }
 
 /** Asks first, with Android's own dialog (BR-UI-03). */
@@ -240,7 +241,7 @@ export function SettingsScreen({
 
 const styles = StyleSheet.create({
   // The bottom space keeps the last button above Android's navigation bar.
-  content: { padding: 16, paddingBottom: 72, gap: 16 },
+  content: { padding: 16, gap: 16 },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   choice: { flexGrow: 1, flexBasis: '45%' },
 });

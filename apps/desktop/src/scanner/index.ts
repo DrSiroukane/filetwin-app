@@ -33,6 +33,8 @@ function run(command: Command): Promise<unknown> {
       return service.technicalDetails();
     case 'locate':
       return service.locate(command.index, command.copy);
+    case 'thumbnailPath':
+      return service.thumbnailPath(command.index);
     case 'exportResults':
       return service.exportResults(command.kind, command.path, command.locale);
     default:

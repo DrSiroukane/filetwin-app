@@ -8,6 +8,7 @@ import {
   dialog,
   ipcMain,
   Menu,
+  nativeImage,
   nativeTheme,
   session,
   shell,
@@ -22,6 +23,8 @@ import {
   type LanguageChoice,
   PLACES,
   requestSchema,
+  type Thumbnail,
+  type Thumbnailable,
 } from '../shared/api';
 import { ScannerProcess } from './scanner';
 
@@ -222,6 +225,29 @@ handle('showCopy', async (index, copy) => {
   if (typeof path !== 'string') return t().desktop.errors.driveNotConnected;
   shell.showItemInFolder(path);
   return null;
+});
+
+/** Big enough for the grid's squares on a high-resolution screen. */
+const THUMBNAIL = 256;
+
+handle('getThumbnail', async (index) => {
+  // As for showCopy, the window only gives a number.
+  const file = (await scanner.send({
+    type: 'thumbnailPath',
+    index: position.parse(index),
+  })) as Thumbnailable;
+  const none: Thumbnail = { url: null, cloudOnly: file !== null && 'cloudOnly' in file };
+  if (!file || !('path' in file)) return none;
+  try {
+    const image = await nativeImage.createThumbnailFromPath(file.path, {
+      width: THUMBNAIL,
+      height: THUMBNAIL,
+    });
+    return image.isEmpty() ? none : { url: image.toDataURL(), cloudOnly: false };
+  } catch {
+    // Windows has no picture for this kind of file.
+    return none;
+  }
 });
 
 handle('exportResults', async (value) => {

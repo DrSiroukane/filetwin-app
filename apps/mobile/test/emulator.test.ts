@@ -141,9 +141,9 @@ it('asks once for photos, videos and locations', async () => {
 });
 
 it('shows what takes space before any scan', async () => {
+  await tap('Space');
   await waitFor('Photos, 7 files');
   await waitFor('Videos, 2 files');
-  await tap('See what takes space');
   // Largest first: the 1000 MB video, then the 300 MB one.
   const names = screen().map((node) => node.text);
   expect(names.indexOf('huge.mp4')).toBeLessThan(names.indexOf('large.mp4'));
@@ -153,7 +153,7 @@ it('shows what takes space before any scan', async () => {
   await tap('Years');
   // The photos were taken in 2026, and the videos have no date but were made today.
   await waitFor(/^2026: 9 files, 1\.\d\d GB$/);
-  await tap('Back');
+  await tap('Home');
   await waitFor('Start scan');
 });
 
@@ -306,7 +306,8 @@ describe('results from the computer', () => {
     // Two files of earlier tests were removed after the scan, and are left out.
     await waitFor(`Not found: ${report.files.length - 6} files`);
     await waitFor(/^2 files from the results are no longer on this phone/);
-    await tap(/large\.mp4/);
+    // A grid at first, as in a gallery: each square says its name, size and date.
+    await tap(/^large\.mp4, 3\d\d\.\d\d MB, /);
     await waitFor('D:\\Copies\\large.mp4');
     await tap('Close');
     await tap(/located\.jpg/);
@@ -317,6 +318,39 @@ describe('results from the computer', () => {
     await tap('Close');
   });
 
+  it('sorts by date in months, and filters by kind and year', async () => {
+    await tap(/^Sort by /);
+    await tap('Date');
+    await tap('Close');
+    // Android dates these test files when they were copied to the phone.
+    const month = /^\w+ 2026$/;
+    await waitFor(month);
+    await tap('Filters');
+    await tap('Videos');
+    await tap('Close');
+    await waitFor(/^1 file, 3\d\d\.\d\d MB$/);
+    await tap('Filters · 1');
+    await tap('Photos');
+    await tap('2026');
+    await tap('Close');
+    await waitFor(/^2 files, /);
+    await waitFor(month);
+    await tap('Filters · 2');
+    await tap('Clear filters');
+    await tap('Close');
+    const shots = process.env.SCREENSHOTS ?? local;
+    writeFileSync(join(shots, 'grid.png'), adbBytes(['exec-out', 'screencap', '-p']));
+    await tap(/^Sort by /);
+    await tap('Size');
+    await tap('Close');
+  });
+
+  it('shows details in compact rows', async () => {
+    await tap('Details');
+    await waitFor('large.mp4');
+    await waitFor(/^\d+ \w+ 20\d\d, DCIM\/FileTwinTest$/);
+  });
+
   it('BR-UI-08: shows the results by folder', async () => {
     await tap('Folders');
     const folder = await waitFor(/^DCIM\/FileTwinTest: \d+ files?, /);
@@ -325,6 +359,7 @@ describe('results from the computer', () => {
     await tap(/All folders$/);
     await waitFor(/^DCIM\/FileTwinTest: /);
     await tap('List');
+    await waitFor('large.mp4');
   });
 
   it('closes the details when dragged down, and not after a short drag', async () => {
@@ -342,7 +377,7 @@ describe('results from the computer', () => {
 
   it('shows a probable version, with its reasons', async () => {
     await sleep(1000);
-    await tap('Back');
+    await tap('Home');
     const report = await exportReport();
     const isCopied = (path: string) => /located|plain|large/.test(path);
     const probable = (comparison: Comparison<LocatedFile>) => {
@@ -382,13 +417,20 @@ describe('results from the computer', () => {
   it('says which of the largest files have a copy', async () => {
     // The details window of the previous test fades out first.
     await sleep(1000);
-    await tap('Back');
-    await waitForAnywhere('See what takes space');
-    await tap('See what takes space');
+    await tap('Space');
     await waitFor('Identical copy on the computer');
     await waitFor('Not found on the computer');
-    await tap('Back');
-    await tap('Show results');
+    await tap('Results');
+  });
+
+  it('BR-UI-09: says how much of the phone is on the computer, counting identical copies only', async () => {
+    await tap('Home');
+    const share = await waitFor(/% of your photos and videos are already on your computer$/);
+    // 3 identical of the files in the results, and the probable one apart.
+    expect(share.text).toMatch(/^\d+(\.\d)?%/);
+    await waitFor(/^3 of \d+ files · /);
+    await waitFor(/^Not counted: 1 file with a probable other version/);
+    await tap('Results');
   });
 
   it('leaves out a file that was removed, and marks one that was edited', async () => {
@@ -411,7 +453,7 @@ describe('results from the computer', () => {
     await waitFor(/^This file is damaged, or is not from FileTwin/);
     shell(`am force-stop ${APP}`);
     open();
-    await tap('Show results');
+    await tap('Results');
     await waitFor('Identical: 1 file');
   });
 
@@ -442,7 +484,7 @@ describe('results from the computer', () => {
     const started = Date.now();
     await waitFor(/^None of these files are on this phone/, 60);
     console.log(`Opened 50,000 results in about ${Math.round((Date.now() - started) / 1000)} s`);
-    await tap('Back');
+    await tap('Home');
   });
 });
 
@@ -593,7 +635,7 @@ describe('settings', () => {
     await waitForAnywhere('Temporary files: None');
     // BR-SAFE-01: the saved report is the user's.
     expect(shell(`ls ${REPORTS}`).trim()).toMatch(/\.filetwin\.gz$/);
-    await tap('Back');
+    await tap('Home');
     await waitFor('FileTwin');
   });
 });
@@ -609,7 +651,7 @@ describe('languages', () => {
     await waitFor('Restart FileTwin?');
     await tap(/^restart$/i);
 
-    // FileTwin starts again in Arabic. The bar is mirrored: its Settings button is on the left.
+    // FileTwin starts again in Arabic. The tabs are mirrored: Settings is on the left.
     const gear = await waitFor('الإعدادات', 40);
     expect(gear.x).toBeLessThan(540);
     // A saved report's path stays left to right, isolated from the Arabic around it.

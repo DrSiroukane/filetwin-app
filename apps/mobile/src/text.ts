@@ -6,6 +6,13 @@ export const formatBytes = (bytes: number) => format().bytes(bytes);
 export const formatCount = (count: number) => format().count(count);
 export const formatFiles = (count: number) => text().common.files(count);
 export const formatDate = (time: number) => format().date(time);
+export const formatDay = (time: number) => format().day(time);
+export const formatPercent = (share: number) => format().percent(share);
+/** A month heading, or "No date" for the files without one. */
+export const formatMonth = (month: number) =>
+  month === 0
+    ? text().common.browse.noDate
+    : format().month(new Date(Math.floor(month / 100), (month % 100) - 1, 1).getTime());
 
 export function sum(totals: Total[], matches: (total: Total) => boolean) {
   const selected = totals.filter(matches);

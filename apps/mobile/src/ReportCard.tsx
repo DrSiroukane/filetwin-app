@@ -6,7 +6,7 @@ import { text } from './i18n';
 import { messageOf } from './text';
 import { Body, Button, Card, Notice, useSnackbar } from './ui';
 
-export function ReportCard({ status }: { status: Status }) {
+export function ReportCard({ status, step }: { status: Status; step?: number }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const snackbar = useSnackbar();
@@ -30,7 +30,7 @@ export function ReportCard({ status }: { status: Status }) {
   );
 
   return (
-    <Card title={t.title}>
+    <Card title={t.title} step={step}>
       <Body>{t.send}</Body>
       <Body tone="muted">{t.contains}</Body>
       {!status.lastScan.complete && <Notice>{t.incomplete}</Notice>}

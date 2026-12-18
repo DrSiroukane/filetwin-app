@@ -59,6 +59,8 @@ export function screen() {
         raw,
         x: (x1 + x2) / 2,
         y: (y1 + y2) / 2,
+        top: y1,
+        id: value('resource-id'),
       };
     })
     .filter((node) => node.text);
@@ -85,20 +87,41 @@ export function scrollToTop() {
   for (let i = 0; i < 3; i++) swipe(700, 2000);
 }
 
+/**
+ * Lower than this, a tap could land on the app's tabs, as Android gives the whole size of a button
+ * that is partly under them, or on Android's navigation bar.
+ */
+function lowestTap(nodes: ReturnType<typeof screen>, node: { id: string }) {
+  if (node.id.startsWith('tab-')) return 2300;
+  const tabs = nodes.find((candidate) => candidate.id === 'tabs');
+  return tabs ? tabs.top - 40 : 2200;
+}
+
 /** Taps something, scrolling to find it if needed: first down, then from the top. */
 export async function tap(wanted: Wanted) {
-  for (let i = 0; i < 14; i++) {
-    const found = find(wanted);
-    // Lower than this, the tap could land on Android's navigation bar.
-    if (found && found.y < 2200) {
+  const matches = ({ text }: { text: string }) =>
+    wanted instanceof RegExp ? wanted.test(text) : text === wanted;
+  let before: { x: number; y: number } | undefined;
+  for (let i = 0; i < 16; i++) {
+    const nodes = screen();
+    const found = nodes.find(matches);
+    // Only once it stays in place: a list may still be moving after a swipe.
+    const still = found && before && Math.abs(found.y - before.y) < 3;
+    if (found && still && found.y < lowestTap(nodes, found)) {
       shell(`input tap ${Math.round(found.x)} ${Math.round(found.y)}`);
       return;
+    }
+    before = found;
+    if (found) {
+      if (found.y < lowestTap(nodes, found)) continue;
+      before = undefined;
     }
     if (i === 6) scrollToTop();
     else if (i > 0) swipe(1600, 900);
     await sleep(500);
   }
-  await waitFor(wanted, 0);
+  const found = await waitFor(wanted, 0);
+  throw new Error(`Too low on the screen to tap safely: ${wanted} at ${found.y}`);
 }
 
 /** Waits for something anywhere on the screen, scrolling down and then from the top. */

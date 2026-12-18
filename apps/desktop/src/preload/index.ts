@@ -1,7 +1,8 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
-import type { Api, Request, State } from '../shared/api';
+import type { Api, RequestInput, State } from '../shared/api';
 
-const request = (value: Request) => ipcRenderer.invoke('request', value);
+// The main process checks every request, and fills in what may be left out.
+const request = (value: RequestInput) => ipcRenderer.invoke('request', value);
 
 const api: Api = {
   getState: () => request({ type: 'getState' }),
@@ -32,6 +33,7 @@ const api: Api = {
   getDetails: (index) => request({ type: 'getDetails', index }),
   decide: (index, suggestion, decision) => request({ type: 'decide', index, suggestion, decision }),
   showCopy: (index, copy) => ipcRenderer.invoke('showCopy', index, copy),
+  getThumbnail: (index) => ipcRenderer.invoke('getThumbnail', index),
   exportResults: (kind) => ipcRenderer.invoke('exportResults', kind),
   showSaved: () => ipcRenderer.invoke('showSaved'),
   copyText: (text) => ipcRenderer.invoke('copyText', text),

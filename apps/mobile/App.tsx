@@ -1,5 +1,6 @@
-import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, ScrollView, StatusBar, StyleSheet, View } from 'react-native';
+import { type ComponentRef, type ReactNode, useEffect, useRef, useState } from 'react';
+import { AppState, BackHandler, ScrollView, StatusBar, StyleSheet, View } from 'react-native';
+import MediaScanner from './modules/media-scanner';
 import { AccessCard } from './src/AccessCard';
 import { currentLanguage, text } from './src/i18n';
 import { LicencesScreen } from './src/LicencesScreen';
@@ -9,27 +10,37 @@ import { ResultsCard } from './src/ResultsCard';
 import { ResultsScreen } from './src/ResultsScreen';
 import { ScanCard } from './src/ScanCard';
 import { SettingsScreen } from './src/SettingsScreen';
-import { formatBytes } from './src/text';
-import {
-  Body,
-  Button,
-  Card,
-  IconButton,
-  Row,
-  SnackbarProvider,
-  TopBar,
-  themed,
-  useColors,
-} from './src/ui';
+import { SummaryCard } from './src/SummaryCard';
+import { TAB_BAR_HEIGHT, type Tab, TabBar } from './src/TabBar';
+import { Body, InsetContext, SnackbarProvider, TopBar, themed, useColors } from './src/ui';
+import { useCurrent } from './src/useCurrent';
 import { useOverview } from './src/useOverview';
 import { useResults } from './src/useResults';
 import { useScanner } from './src/useScanner';
 
+const readInset = () => {
+  try {
+    return MediaScanner.getBottomInset();
+  } catch {
+    return 0;
+  }
+};
+
 export default function App() {
+  // Read again on return, as the user may switch between gestures and buttons in the meantime.
+  const [inset, setInset] = useState(readInset);
+  useEffect(() => {
+    const visible = AppState.addEventListener('change', (state) => {
+      if (state === 'active') setInset(readInset());
+    });
+    return () => visible.remove();
+  }, []);
   return (
-    <SnackbarProvider>
-      <Screens />
-    </SnackbarProvider>
+    <InsetContext.Provider value={inset}>
+      <SnackbarProvider bottom={TAB_BAR_HEIGHT + inset + 8}>
+        <Screens />
+      </SnackbarProvider>
+    </InsetContext.Provider>
   );
 }
 
@@ -40,121 +51,117 @@ function Screens() {
   const { results, busy, error, opened, choose, forget } = useResults();
   // Drawn again when the language changes without changing direction.
   const [, setLanguage] = useState(currentLanguage());
-  const t = text().phone;
-  const [showSettings, setShowSettings] = useState(false);
+  const [tab, setTab] = useState<Tab>('home');
   const [showLicences, setShowLicences] = useState(false);
-  // Android's back gesture leaves Licences, then Settings.
+  // Android's back gesture leaves Licences, then goes back to Home, then leaves the app.
   useEffect(() => {
-    if (!showSettings) return;
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
       if (showLicences) setShowLicences(false);
-      else setShowSettings(false);
+      else if (tab !== 'home') setTab('home');
+      else return false;
       return true;
     });
     return () => back.remove();
-  }, [showSettings, showLicences]);
-  const [showResults, setShowResults] = useState(false);
-  const [showOverview, setShowOverview] = useState(false);
-  const closeOverview = useCallback(() => setShowOverview(false), []);
+  }, [tab, showLicences]);
   // Read again when access changes, and when a scan starts or ends.
-  const overview = useOverview(`${status?.mediaAccess} ${status?.progress === null}`);
-  const closeResults = useCallback(() => setShowResults(false), []);
+  const scanKey = `${status?.mediaAccess} ${status?.progress === null}`;
+  const overview = useOverview(scanKey);
+  const current = useCurrent(results, scanKey);
   useEffect(() => {
-    if (opened > 0) setShowResults(true);
+    if (opened > 0) setTab('results');
   }, [opened]);
-  // While a file opens, and if it fails, the results card is first on the main screen, so that
+  // While a file opens, and if it fails, the results card is first on the home screen, so that
   // the user sees it whether they chose the file here or shared it from another app.
   const urgent = busy || error !== null;
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   useEffect(() => {
-    if (busy) setShowResults(false);
+    if (busy) setTab('home');
     if (urgent) scroller.current?.scrollTo({ y: 0 });
   }, [busy, urgent]);
+  const t = text().phone;
 
-  const resultsCard = status && status.mediaAccess !== 'none' && (
+  const access = status !== null && status.mediaAccess !== 'none';
+  const resultsCard = access && (
     <ResultsCard
       results={results}
       busy={busy}
       error={error}
       onChoose={choose}
-      onShow={() => setShowResults(true)}
+      onShow={() => setTab('results')}
+      step={urgent ? undefined : 3}
     />
   );
 
-  if (showSettings) {
-    return (
-      <View style={styles.page}>
-        <StatusBar barStyle={colors.statusBar} />
-        {showLicences ? (
-          <LicencesScreen onClose={() => setShowLicences(false)} />
-        ) : (
-          <SettingsScreen
-            status={status}
-            resultFiles={results ? results.records.length : null}
-            onForgetResults={forget}
-            onLicences={() => setShowLicences(true)}
-            onLanguage={setLanguage}
-            onClose={() => setShowSettings(false)}
-          />
-        )}
-      </View>
+  let content: ReactNode;
+  if (tab === 'settings') {
+    content = showLicences ? (
+      <LicencesScreen onClose={() => setShowLicences(false)} />
+    ) : (
+      <SettingsScreen
+        status={status}
+        resultFiles={results ? results.records.length : null}
+        onForgetResults={forget}
+        onLicences={() => setShowLicences(true)}
+        onLanguage={setLanguage}
+      />
+    );
+  } else if (tab === 'space') {
+    content = overview ? (
+      <OverviewScreen overview={overview} records={results?.records} />
+    ) : (
+      <>
+        <TopBar title={t.overview.title} />
+        <View style={styles.content}>
+          <Body tone="muted">{t.results.noAccess}</Body>
+        </View>
+      </>
+    );
+  } else if (tab === 'results' && results) {
+    content = <ResultsScreen key={opened} results={results} {...current} />;
+  } else if (tab === 'results') {
+    content = (
+      <>
+        <TopBar title={t.results.title} />
+        <ScrollView contentContainerStyle={styles.content}>{resultsCard}</ScrollView>
+      </>
+    );
+  } else {
+    content = (
+      <>
+        <TopBar title="FileTwin" />
+        <ScrollView ref={scroller} contentContainerStyle={styles.content}>
+          {status && (
+            <>
+              <AccessCard status={status} onAnswer={refresh} />
+              {urgent && resultsCard}
+              {access && (
+                <SummaryCard
+                  matched={current.matched}
+                  device={results ? results.header.phone.deviceName : null}
+                  onShow={() => setTab('results')}
+                />
+              )}
+              {access && <ScanCard status={status} step={1} />}
+              <ReportCard status={status} step={2} />
+              {!urgent && resultsCard}
+            </>
+          )}
+        </ScrollView>
+      </>
     );
   }
-  if (showOverview && overview) {
-    return (
-      <View style={styles.page}>
-        <StatusBar barStyle={colors.statusBar} />
-        <OverviewScreen overview={overview} records={results?.records} onClose={closeOverview} />
-      </View>
-    );
-  }
-  if (showResults && results) {
-    return (
-      <View style={styles.page}>
-        <StatusBar barStyle={colors.statusBar} />
-        <ResultsScreen key={opened} results={results} onClose={closeResults} />
-      </View>
-    );
-  }
+
   return (
     <View style={styles.page}>
       <StatusBar barStyle={colors.statusBar} />
-      <TopBar title="FileTwin">
-        <IconButton
-          label={t.settingsButton}
-          glyph={'\u2699\uFE0F'}
-          onPress={() => setShowSettings(true)}
-        />
-      </TopBar>
-      <ScrollView ref={scroller} contentContainerStyle={styles.content}>
-        {status && (
-          <>
-            <AccessCard status={status} onAnswer={refresh} />
-            {urgent && resultsCard}
-            {overview && overview.photos.files + overview.videos.files > 0 && (
-              <Card title={t.home.title}>
-                <Row
-                  label={t.home.photos(overview.photos.files)}
-                  value={formatBytes(overview.photos.bytes)}
-                />
-                <Row
-                  label={t.home.videos(overview.videos.files)}
-                  value={formatBytes(overview.videos.bytes)}
-                />
-                <Row
-                  label={t.home.free}
-                  value={t.home.freeValue(overview.storage.free, overview.storage.total)}
-                />
-                <Body tone="muted">{t.home.notIncluded}</Body>
-                <Button label={t.home.seeSpace} secondary onPress={() => setShowOverview(true)} />
-              </Card>
-            )}
-            {status.mediaAccess !== 'none' && <ScanCard status={status} />}
-            <ReportCard status={status} />
-            {!urgent && resultsCard}
-          </>
-        )}
-      </ScrollView>
+      <View style={styles.screen}>{content}</View>
+      <TabBar
+        tab={tab}
+        onChange={(next) => {
+          setTab(next);
+          setShowLicences(false);
+        }}
+      />
     </View>
   );
 }
@@ -162,7 +169,7 @@ function Screens() {
 const useStyles = themed((colors) =>
   StyleSheet.create({
     page: { flex: 1, backgroundColor: colors.page, paddingTop: StatusBar.currentHeight },
-    // The bottom space keeps the last button above Android's navigation bar.
-    content: { padding: 16, paddingBottom: 72, gap: 16 },
+    screen: { flex: 1 },
+    content: { padding: 16, gap: 16 },
   }),
 );

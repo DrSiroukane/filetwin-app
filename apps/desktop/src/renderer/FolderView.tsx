@@ -1,14 +1,9 @@
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
-import type { Direction, FolderContents, ResultGroup, Row } from '../shared/api';
+import type { FolderContents, Row } from '../shared/api';
+import type { Query } from './browse';
 import { rightToLeft, text } from './i18n';
 import { Path } from './Path';
 import { formatBytes, formatCount } from './text';
-
-interface Query {
-  direction: Direction;
-  group: ResultGroup;
-  search: string;
-}
 
 interface FolderViewProps {
   query: Query;
@@ -44,16 +39,20 @@ export function FolderView({ query, selected, onSelect, onMenu }: FolderViewProp
   const [focused, setFocused] = useState<string | null>(null);
   const tree = useRef<HTMLDivElement>(null);
   const requested = useRef(new Set<string>());
-  const { direction, group, search } = query;
+  // The query it was mounted with. The sort doesn't apply: folders are in order of size.
+  const { direction, group, search, kinds, year } = useRef(query).current;
 
   const load = useCallback(
     async (folder: string) => {
       if (requested.current.has(folder)) return;
       requested.current.add(folder);
-      const loaded = await window.filetwin.getFolders({ direction, group, search, folder });
+      const loaded = await window.filetwin.getFolders({
+        ...{ direction, group, search, kinds, year },
+        folder,
+      });
       setContents((current) => new Map(current).set(folder, loaded));
     },
-    [direction, group, search],
+    [direction, group, search, kinds, year],
   );
   useEffect(() => {
     load('');

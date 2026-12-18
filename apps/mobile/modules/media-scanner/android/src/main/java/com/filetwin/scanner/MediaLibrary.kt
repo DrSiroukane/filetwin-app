@@ -172,7 +172,7 @@ internal class MediaLibrary(private val context: Context) {
   }
 
   private companion object {
-    const val THUMBNAIL = 192
+    const val THUMBNAIL = 320
   }
 }
 

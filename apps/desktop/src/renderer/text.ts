@@ -14,3 +14,9 @@ export const formatAge = (time: number | string, now = Date.now()) =>
 
 export const isOld = (time: number | string, now = Date.now()) =>
   now - new Date(time).getTime() > 30 * DAY;
+
+/** A month heading, such as "December 2026", or "No date" for 0. */
+export const formatMonth = (month: number) =>
+  month === 0
+    ? text().common.browse.noDate
+    : format().month(new Date(Math.floor(month / 100), (month % 100) - 1, 1).getTime());

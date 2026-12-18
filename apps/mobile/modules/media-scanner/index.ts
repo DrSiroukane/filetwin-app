@@ -36,6 +36,8 @@ export interface CurrentFiles {
   sizes: number[];
   /** Seconds since 1970. */
   modified: number[];
+  /** When the photo or video was taken, in milliseconds since 1970, or 0 if Android doesn't know. */
+  taken: number[];
   ids: number[];
   videos: boolean[];
 }
@@ -137,6 +139,11 @@ declare class MediaScanner extends NativeModule<{
   /** "auto", "light" or "dark". */
   getAppearance(): string;
   setAppearance(appearance: 'auto' | 'light' | 'dark'): void;
+  /** The height of Android's navigation bar, which the app draws under. */
+  getBottomInset(): number;
+  /** Null until the user chooses. */
+  getViewSetting(key: 'resultsView' | 'resultsSort'): string | null;
+  setViewSetting(key: 'resultsView' | 'resultsSort', value: string): void;
 }
 
 export default requireNativeModule<MediaScanner>('MediaScanner');

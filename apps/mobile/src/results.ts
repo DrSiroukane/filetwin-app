@@ -1,4 +1,12 @@
-import { ReportError, type ResultHeader, ResultReader, type ResultRecord } from '@filetwin/core';
+import {
+  browse,
+  coverage,
+  ReportError,
+  type ResultHeader,
+  ResultReader,
+  type ResultRecord,
+  type SortKey,
+} from '@filetwin/core';
 import type { CurrentFiles } from '../modules/media-scanner';
 import { text } from './i18n';
 
@@ -41,6 +49,8 @@ export interface Item {
   /** Identifies the file for Android. */
   id: number;
   isVideo: boolean;
+  /** When it was taken, or else modified, in milliseconds since 1970. */
+  time: number;
 }
 
 export interface CurrentResults {
@@ -76,12 +86,14 @@ export function matchCurrent(records: ResultRecord[], current: CurrentFiles): Cu
       (record.modifiedAt === undefined ||
         Math.floor(Date.parse(record.modifiedAt) / 1000) === current.modified[i]);
     const group = unchanged ? record.result : 'changed';
+    const taken = current.taken[i] ?? 0;
     items.push({
       key,
       record,
       group,
       id: current.ids[i] as number,
       isVideo: current.videos[i] as boolean,
+      time: taken > 0 ? taken : (current.modified[i] as number) * 1000,
     });
     totals[group].files++;
     totals[group].bytes += current.sizes[i] as number;
@@ -89,13 +101,42 @@ export function matchCurrent(records: ResultRecord[], current: CurrentFiles): Cu
   return { items, totals, missing: records.length - items.length };
 }
 
-export type Sort = 'size' | 'path';
+/** Photos or videos only. */
+export type KindFilter = 'photos' | 'videos' | null;
 
-export function select(items: Item[], group: Group, sort: Sort): Item[] {
-  const selected = items.filter((item) => item.group === group);
-  // The results are already in order of path.
-  return sort === 'size' ? selected.sort((a, b) => b.record.size - a.record.size) : selected;
+export interface Browsing {
+  sort: SortKey;
+  reversed: boolean;
+  search: string;
+  kind: KindFilter;
+  year: number | null;
 }
+
+export const FIRST_BROWSING: Browsing = {
+  sort: 'size',
+  reversed: false,
+  search: '',
+  kind: null,
+  year: null,
+};
+
+/** A group's files, searched, filtered and sorted as the user chose. */
+export function select(items: Item[], group: Group, browsing: Browsing): Item[] {
+  const { kind, ...options } = browsing;
+  return browse(
+    items.filter((item) => item.group === group),
+    (item) => ({
+      path: item.record.path,
+      size: item.record.size,
+      time: item.time,
+      kind: item.isVideo ? 'videos' : 'images',
+    }),
+    { ...options, kinds: kind === null ? [] : [kind === 'videos' ? 'videos' : 'images'] },
+  );
+}
+
+/** How much of the phone is on the computer now (BR-UI-09). */
+export const summaryOf = (current: CurrentResults) => coverage(current.totals);
 
 /** Why a computer file is probably another version, in plain words. */
 export function explainClues(clues: readonly string[]) {

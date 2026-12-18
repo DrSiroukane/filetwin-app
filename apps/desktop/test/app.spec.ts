@@ -87,7 +87,7 @@ test('the page is isolated from the computer', async () => {
       typeof require,
       Object.keys(window.filetwin).length,
     ]),
-  ).toEqual(['undefined', 'undefined', 27]);
+  ).toEqual(['undefined', 'undefined', 28]);
   // BR-PRIV-01
   const answer = await page.evaluate(() =>
     fetch('https://example.com').then(
@@ -248,8 +248,10 @@ test('BR-UI-08: shows the results by folder, and works with the keyboard', async
   await dcim.focus();
   await page.keyboard.press('ArrowRight');
   await expect(dcim).toHaveAttribute('aria-expanded', 'true');
-  await page.keyboard.press('ArrowDown');
+  // Its folders load as it opens.
   const camera = tree.getByRole('treeitem', { name: /Camera/ });
+  await expect(camera).toBeVisible();
+  await page.keyboard.press('ArrowDown');
   await expect(camera).toBeFocused();
   await page.keyboard.press('ArrowRight');
   // A folder shows 500 of its own files, and says how to find the others.
@@ -261,6 +263,42 @@ test('BR-UI-08: shows the results by folder, and works with the keyboard', async
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'List', exact: true }).click();
   await expect(page.getByRole('tree')).toBeHidden();
+});
+
+test('BR-UI-09: says how much of the phone is on this computer, counting identical copies only', async () => {
+  const summary = page.getByRole('region', { name: /of the phone's files are on this computer/ });
+  // 41 identical of 100,003: less than one in a thousand.
+  await expect(summary).toContainText("< 0.1% of the phone's files are on this computer");
+  await expect(summary).toContainText('41 of 100,003 files');
+  await expect(summary).toContainText('Only identical copies count.');
+});
+
+test('a table of details, sorted by its column headings, and filters', async () => {
+  await page.getByRole('tab', { name: 'Identical' }).click();
+  await page.getByRole('button', { name: 'Details', exact: true }).click();
+  const table = page.getByRole('table');
+  const size = table.getByRole('columnheader', { name: /^Size/ });
+  await size.getByRole('button').click();
+  await expect(size).toHaveAttribute('aria-sort', 'descending');
+  await expect(table.getByRole('row').nth(1)).toContainText(/IMG_00[1-3]\d\.jpg/);
+  await size.getByRole('button').click();
+  await expect(size).toHaveAttribute('aria-sort', 'ascending');
+  // The smallest identical file is the photo with two copies.
+  await expect(table.getByRole('row').nth(1)).toContainText('beach.jpg');
+  await table.getByRole('columnheader', { name: /^Name/ }).getByRole('button').click();
+  await expect(table.getByRole('row').nth(1)).toContainText('beach.jpg');
+  await expect(table.getByRole('row').nth(2)).toContainText('IMG_0000.jpg');
+  await expect(table.getByRole('columnheader', { name: 'Copy' })).toBeVisible();
+  await picture('13-details');
+
+  await page.getByLabel('Kind').selectOption('Videos');
+  await expect(page.getByText('0 files, 0 B')).toBeVisible();
+  await page.getByLabel('Kind').selectOption('All kinds');
+  await page.getByLabel('Year').selectOption('2026');
+  await expect(page.getByText(/^41 files, /)).toBeVisible();
+  await page.getByLabel('Year').selectOption('All years');
+  await page.getByRole('button', { name: 'List', exact: true }).click();
+  await page.getByLabel('Sort by').selectOption('Folder');
 });
 
 test('saves the results', async () => {
@@ -390,6 +428,25 @@ test('compares two folders in both directions, with the chosen kinds', async () 
   expect(await page.locator('body').innerText()).not.toMatch(/safe to|can (now )?(be )?delete/i);
 });
 
+test('BR-SCAN-03: shows two folders as pictures from Windows, by month', async () => {
+  await page.getByRole('tab', { name: /Files from side A/ }).click();
+  await expect(page.getByRole('region', { name: /of side A's files are in side B/ })).toBeVisible();
+  await page.getByRole('tab', { name: 'Not found' }).click();
+  await page.getByRole('button', { name: 'Grid', exact: true }).click();
+  const grid = page.locator('.grid-view');
+  await expect(grid.getByRole('button', { name: /only here\.jpg/ })).toBeVisible();
+  // Windows makes a picture of the file, or the square shows its kind.
+  await expect(grid.locator('.cell .picture').first().locator('img, .glyph')).toBeVisible();
+  await page.getByLabel('Sort by').selectOption('Date');
+  await expect(grid.getByRole('heading', { level: 3 })).toHaveText([/^\w+ \d{4}$/]);
+  await grid.getByRole('button', { name: /only here\.jpg/ }).click();
+  await expect(page.getByRole('region', { name: 'File details' })).toBeVisible();
+  await picture('14-grid');
+  await page.keyboard.press('Escape');
+  await page.getByLabel('Sort by').selectOption('Folder');
+  await page.getByRole('button', { name: 'List', exact: true }).click();
+});
+
 test('remembers both modes after a restart', async () => {
   await app.close();
   await launch();
@@ -485,6 +542,14 @@ test('BR-UI-05, BR-UI-06: Arabic reads right to left, and paths left to right', 
   await page.getByRole('button', { name: 'قارن', exact: true }).click();
   await expect(page.getByRole('tab', { name: /مطابق/ })).toBeVisible();
   await picture('10-arabic');
+  // The table is mirrored: names on the right, then folders to their left.
+  await page.getByRole('tab', { name: /مطابق/ }).click();
+  await page.getByRole('button', { name: 'تفاصيل', exact: true }).click();
+  const name = await page.getByRole('columnheader', { name: /الاسم/ }).boundingBox();
+  const folder = await page.getByRole('columnheader', { name: /المجلد/ }).boundingBox();
+  expect(name?.x).toBeGreaterThan(folder?.x ?? Number.POSITIVE_INFINITY);
+  await picture('15-arabic-details');
+  await page.getByRole('button', { name: 'قائمة', exact: true }).click();
   // BR-SAFE-02 in Arabic.
   expect(await page.locator('body').innerText()).not.toMatch(/آمن للحذف|يمكن حذف|يمكنك حذف/);
 

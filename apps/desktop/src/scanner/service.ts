@@ -2,6 +2,7 @@ import { copyFile, mkdir, realpath, rename, rm, stat, writeFile } from 'node:fs/
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import {
+  browse,
   type Comparison,
   compare,
   compareSides,
@@ -17,6 +18,7 @@ import {
   sizesToHash,
   type UnreadReason,
   writeResult,
+  yearsOf,
 } from '@filetwin/core';
 import { type Language, ltr, type Messages, messagesFor } from '@filetwin/i18n';
 import {
@@ -29,17 +31,19 @@ import {
   type Place,
   type Progress,
   type Request,
-  type ResultGroup,
+  type RequestInput,
   type Row,
   type Rows,
+  requestSchema,
   type State,
   type Storage,
+  type Thumbnailable,
 } from '../shared/api';
 import { driveName, explain } from '../shared/reasons';
 import { separatorFor, toCsv } from './csv';
 import { Database, type Folder, type StoredFile } from './database';
 import type { Drive, ListDrives } from './drives';
-import { hashFile, type ListedFile, listFiles, reasonFor, Stopped } from './files';
+import { hashFile, isCloudOnly, type ListedFile, listFiles, reasonFor, Stopped } from './files';
 import { MEDIA_EXTENSIONS, readMediaDetails } from './media-details';
 import { type LoadedReport, loadReport } from './report';
 
@@ -158,7 +162,7 @@ export class Service {
   private problems: State['problems'] = { count: 0, examples: [] };
   private error: string | null = null;
   private running: { controller: AbortController; done: Promise<void> } | null = null;
-  private sorted: { key: string; matches: number[]; bytes: number } | null = null;
+  private sorted: { key: string; matches: number[]; bytes: number; years: number[] } | null = null;
   private tree: { key: string; tree: FolderTree<Placed> } | null = null;
   private t: Messages;
 
@@ -202,7 +206,9 @@ export class Service {
     this.database.close();
   }
 
-  async handle(request: Request): Promise<unknown> {
+  /** Fills in what a request may leave out, such as the filters. */
+  async handle(input: RequestInput): Promise<unknown> {
+    const request = requestSchema.parse(input);
     switch (request.type) {
       case 'getState':
         return this.getState();
@@ -794,24 +800,18 @@ export class Service {
     return { part, match, source: part.sources?.[index - part.start] };
   }
 
-  private getRows({
-    direction,
-    group,
-    search,
-    sort,
-    offset,
-    limit,
-  }: Extract<Request, { type: 'getRows' }>): Rows {
-    const part = this.parts?.find((candidate) => candidate.direction === direction);
-    if (!part) return { total: 0, bytes: 0, rows: [] };
-    const key = JSON.stringify([direction, group, search, sort]);
+  private getRows({ offset, limit, ...wanted }: Extract<Request, { type: 'getRows' }>): Rows {
+    const part = this.parts?.find((candidate) => candidate.direction === wanted.direction);
+    if (!part) return { total: 0, bytes: 0, rows: [], years: [] };
+    const key = JSON.stringify([this.revision, wanted]);
     if (this.sorted?.key !== key) {
-      this.sorted = { key, ...select(part.matches, group, search, sort) };
+      this.sorted = { key, ...select(part.matches, wanted) };
     }
-    const { matches, bytes } = this.sorted;
+    const { matches, bytes, years } = this.sorted;
     return {
       total: matches.length,
       bytes,
+      years,
       rows: matches
         .slice(offset, offset + limit)
         .map((i) => toRow(part.matches[i] as Match<Copy>, part.start + i, this.mode, part, this.t)),
@@ -820,16 +820,14 @@ export class Service {
 
   /** One folder of the results' tree. The tree is made once for a group and a search. */
   private getFolders({
-    direction,
-    group,
-    search,
     folder,
+    ...wanted
   }: Extract<Request, { type: 'getFolders' }>): FolderContents {
-    const part = this.parts?.find((candidate) => candidate.direction === direction);
+    const part = this.parts?.find((candidate) => candidate.direction === wanted.direction);
     if (!part) return { folders: [], files: [], ownFiles: 0 };
-    const key = JSON.stringify([this.revision, direction, group, search]);
+    const key = JSON.stringify([this.revision, wanted]);
     if (this.tree?.key !== key) {
-      const { matches } = select(part.matches, group, search, 'path');
+      const { matches } = select(part.matches, { ...wanted, sort: 'folder', reversed: false });
       const placed = matches.map((i) => {
         const match = part.matches[i] as Match<Copy>;
         // As the list shows them: from the side's folder, or as on the phone.
@@ -895,6 +893,20 @@ export class Service {
     if (!file) return null;
     const drive = (await this.drives()).get(file.volume);
     return drive ? drive.letter + file.stored : null;
+  }
+
+  /**
+   * The full path of a checked file, to make a picture of it, if its drive is connected. Never a
+   * file that is only in the cloud now, as opening it would download it (BR-SCAN-03).
+   */
+  async thumbnailPath(index: number): Promise<Thumbnailable> {
+    const source = this.matchAt(index)?.source;
+    if (!source) return null;
+    if (source.unread === 'cloud-only') return { cloudOnly: true };
+    const drive = (await this.drives()).get(source.volume);
+    if (!drive) return null;
+    const path = drive.letter + source.stored;
+    return (await isCloudOnly(path)) ? { cloudOnly: true } : { path };
   }
 
   async exportResults(kind: 'phone' | 'csv', path: string, locale: string) {
@@ -1043,26 +1055,24 @@ function toRow(match: Match<Copy>, index: number, mode: Mode, part: Part, t: Mes
   return { index, path, size, modifiedAt, note, copies: copies.length, fullPath };
 }
 
-function select(
-  matches: Match<Copy>[],
-  group: ResultGroup,
-  search: string,
-  sort: 'path' | 'size' | 'date',
-) {
-  const wanted = search.trim().toLowerCase();
-  const selected: number[] = [];
-  let bytes = 0;
-  matches.forEach(({ result, file }, index) => {
-    if (result !== group || !file.path.toLowerCase().includes(wanted)) return;
-    selected.push(index);
-    bytes += file.size;
+type Wanted = Omit<Extract<Request, { type: 'getRows' }>, 'type' | 'offset' | 'limit'>;
+
+const timeOf = (match: Match<Copy>) =>
+  match.file.modifiedAt === undefined ? undefined : Date.parse(match.file.modifiedAt);
+
+/** A group's files, searched, filtered and sorted, with the years to filter by. */
+function select(matches: Match<Copy>[], wanted: Wanted) {
+  const { group, search, sort, reversed, kinds, year } = wanted;
+  const inGroup: number[] = [];
+  matches.forEach(({ result }, index) => {
+    if (result === group) inGroup.push(index);
   });
-  const fileAt = (index: number) => (matches[index] as Match<Copy>).file;
-  // Reports and folders are already in order of path.
-  if (sort === 'size') selected.sort((a, b) => fileAt(b).size - fileAt(a).size);
-  if (sort === 'date') {
-    const date = (index: number) => fileAt(index).modifiedAt ?? '';
-    selected.sort((a, b) => (date(a) < date(b) ? 1 : date(a) > date(b) ? -1 : 0));
-  }
-  return { matches: selected, bytes };
+  const at = (index: number) => matches[index] as Match<Copy>;
+  const selected = browse(
+    inGroup,
+    (index) => ({ path: at(index).file.path, size: at(index).file.size, time: timeOf(at(index)) }),
+    { search, sort, reversed, kinds, year },
+  );
+  const bytes = selected.reduce((total, index) => total + at(index).file.size, 0);
+  return { matches: selected, bytes, years: yearsOf(inGroup, (index) => timeOf(at(index))) };
 }

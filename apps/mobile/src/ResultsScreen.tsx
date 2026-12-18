@@ -1,9 +1,8 @@
-import { folderTotals } from '@filetwin/core';
+import { byMonth, folderTotals, yearsOf } from '@filetwin/core';
 import { ltr } from '@filetwin/i18n';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
-  AppState,
   BackHandler,
   FlatList,
   Modal,
@@ -15,22 +14,32 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import MediaScanner, { type CurrentFiles } from '../modules/media-scanner';
-import { FileRow, folderOf, nameOf, ROW_HEIGHT } from './files';
+import MediaScanner from '../modules/media-scanner';
+import { BrowseBar, savedSort, savedView, type ViewMode } from './BrowseBar';
+import { DetailRow, FileRow, folderOf, GridCell, nameOf } from './files';
 import { rightToLeft, text } from './i18n';
 import {
+  type Browsing,
+  type CurrentResults,
   explainClues,
   explainReason,
+  FIRST_BROWSING,
   GROUPS,
   type Group,
   type Item,
-  matchCurrent,
   type Results,
-  type Sort,
   select,
 } from './results';
-import { formatBytes, formatCount, formatDate, formatFiles, messageOf } from './text';
-import { Body, Button, Notice, TopBar, themed } from './ui';
+import {
+  formatBytes,
+  formatCount,
+  formatDate,
+  formatDay,
+  formatFiles,
+  formatMonth,
+  messageOf,
+} from './text';
+import { Body, Button, Notice, TopBar, themed, useBottomInset } from './ui';
 
 const dateOf = (time: string) => formatDate(Date.parse(time));
 
@@ -41,6 +50,7 @@ function Details({ item, onClose }: { item: Item; onClose: () => void }) {
   const styles = useStyles();
   const [error, setError] = useState<string | null>(null);
   const { height } = useWindowDimensions();
+  const inset = useBottomInset();
   const offset = useRef(new Animated.Value(height)).current;
   useEffect(() => {
     Animated.spring(offset, { toValue: 0, bounciness: 0, useNativeDriver: true }).start();
@@ -86,7 +96,7 @@ function Details({ item, onClose }: { item: Item; onClose: () => void }) {
           >
             <View style={styles.handle} />
           </View>
-          <ScrollView contentContainerStyle={styles.sheetContent}>
+          <ScrollView contentContainerStyle={[styles.sheetContent, { paddingBottom: inset + 16 }]}>
             <Text accessibilityRole="header" style={styles.sheetTitle}>
               {ltr(nameOf(record.path))}
             </Text>
@@ -151,74 +161,185 @@ function Info({ results, missing }: { results: Results; missing: number | null }
   );
 }
 
-export function ResultsScreen({ results, onClose }: { results: Results; onClose: () => void }) {
+interface GridRow {
+  key: string;
+  /** A heading. */
+  month?: number;
+  cells?: Item[];
+}
+
+const GAP = 2;
+
+/** Three squares a row, as in a gallery. Sorted by date, the months are headings. */
+function Grid({
+  items,
+  months,
+  header,
+  onOpen,
+}: {
+  items: Item[];
+  months: boolean;
+  header: ReactElement;
+  onOpen: (item: Item) => void;
+}) {
   const styles = useStyles();
-  const [current, setCurrent] = useState<CurrentFiles | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { width } = useWindowDimensions();
+  const side = Math.floor((width - 2 * GAP) / 3);
+  const rows = useMemo(() => {
+    const parts = months ? byMonth(items, (item) => item.time) : [{ month: -1, items }];
+    const made: GridRow[] = [];
+    for (const part of parts) {
+      if (part.month >= 0) made.push({ key: `month ${part.month}`, month: part.month });
+      for (let i = 0; i < part.items.length; i += 3) {
+        const cells = part.items.slice(i, i + 3);
+        made.push({ key: cells[0]?.key ?? String(i), cells });
+      }
+    }
+    return made;
+  }, [items, months]);
+  const t = text().phone.results;
+  return (
+    <FlatList
+      data={rows}
+      style={styles.list}
+      contentContainerStyle={styles.listContent}
+      keyExtractor={(row) => row.key}
+      ListHeaderComponent={header}
+      renderItem={({ item: row }) =>
+        row.cells ? (
+          <View style={styles.gridRow}>
+            {row.cells.map((item) => (
+              <GridCell
+                key={item.key}
+                volume={item.record.volume}
+                id={item.id}
+                isVideo={item.isVideo}
+                size={item.record.size}
+                side={side}
+                label={t.item(
+                  ltr(nameOf(item.record.path)),
+                  item.record.size,
+                  formatDay(item.time),
+                )}
+                onPress={() => onOpen(item)}
+              />
+            ))}
+          </View>
+        ) : (
+          <Text accessibilityRole="header" style={styles.month}>
+            {formatMonth(row.month ?? 0)}
+          </Text>
+        )
+      }
+      ListEmptyComponent={<Text style={styles.empty}>{t.noFiles}</Text>}
+      initialNumToRender={8}
+      windowSize={5}
+    />
+  );
+}
+
+interface ResultsScreenProps {
+  results: Results;
+  /** Null while the phone's files are read. */
+  matched: CurrentResults | null;
+  error: string | null;
+}
+
+export function ResultsScreen({ results, matched, error }: ResultsScreenProps) {
+  const styles = useStyles();
   const [group, setGroup] = useState<Group>('identical');
-  const [sort, setSort] = useState<Sort>('size');
+  const [browsing, setBrowsing] = useState<Browsing>(() => ({
+    ...FIRST_BROWSING,
+    sort: savedSort(),
+  }));
+  const [view, setView] = useState<ViewMode>(savedView);
   const [open, setOpen] = useState<Item | null>(null);
   // By folder, one level: a phone's media sits in a few shallow folders (BR-UI-08).
-  const [view, setView] = useState<'list' | 'folders'>('list');
   const [folder, setFolder] = useState<string | null>(null);
   const t = text().phone.results;
 
-  // Read again on every return, because the user may have removed files in their gallery.
-  const refresh = useCallback(() => {
-    MediaScanner.getCurrentFiles().then(
-      (files) => {
-        setCurrent(files);
-        setError(files ? null : text().phone.results.noAccess);
-      },
-      (cause) => setError(messageOf(cause)),
-    );
-  }, []);
+  const changeView = (next: ViewMode) => {
+    setView(next);
+    setFolder(null);
+    remember('resultsView', next);
+  };
+  const changeBrowsing = (next: Browsing) => {
+    if (next.sort !== browsing.sort) remember('resultsSort', next.sort);
+    setBrowsing(next);
+    setFolder(null);
+  };
+
+  // Android's back gesture leaves a folder first.
   useEffect(() => {
-    refresh();
-    const visible = AppState.addEventListener('change', (state) => {
-      if (state === 'active') refresh();
-    });
+    if (folder === null) return;
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      onClose();
+      setFolder(null);
       return true;
     });
-    return () => {
-      visible.remove();
-      back.remove();
-    };
-  }, [refresh, onClose]);
+    return () => back.remove();
+  }, [folder]);
 
-  const matched = useMemo(
-    () => current && matchCurrent(results.records, current),
-    [results, current],
+  const years = useMemo(
+    () => yearsOf(matched?.items.filter((item) => item.group === group) ?? [], (item) => item.time),
+    [matched, group],
   );
   const items = useMemo(
-    () => (matched ? select(matched.items, group, sort) : []),
-    [matched, group, sort],
+    () => (matched ? select(matched.items, group, browsing) : []),
+    [matched, group, browsing],
   );
   const folders = useMemo(
     () =>
-      folderTotals(
-        items.map((item) => ({ path: item.record.path, size: item.record.size, item })),
-        '/',
-      ),
-    [items],
+      view === 'folders'
+        ? folderTotals(
+            items.map((item) => ({ path: item.record.path, size: item.record.size, item })),
+            '/',
+          )
+        : [],
+    [items, view],
   );
   const inFolder = folders.find((candidate) => candidate.path === folder);
+  const shown = inFolder ? inFolder.files.map(({ item }) => item) : items;
+  const narrowed =
+    browsing.search.trim() !== '' || browsing.kind !== null || browsing.year !== null;
   // Groups that are often empty are only shown when they are not.
   const groups = GROUPS.filter(
     (name) => !['changed', 'probable'].includes(name) || matched?.totals[name].files,
   );
+  const listKey = `${view} ${group} ${JSON.stringify(browsing)} ${folder}`;
+
+  const header = (
+    <View style={styles.header}>
+      <Info results={results} missing={matched?.missing ?? null} />
+      <View style={styles.info}>
+        <Body tone="muted">{t.explanations[group]}</Body>
+        {narrowed && (
+          <Body>
+            {text().common.browse.shown(
+              items.length,
+              items.reduce((bytes, item) => bytes + item.record.size, 0),
+            )}
+          </Body>
+        )}
+        {view === 'folders' && inFolder && (
+          <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setFolder(null)}>
+            <Text style={styles.link}>
+              {rightToLeft() ? '→' : '←'} {t.allFolders}
+            </Text>
+          </Pressable>
+        )}
+      </View>
+    </View>
+  );
 
   return (
     <View style={styles.screen}>
-      <TopBar title={t.title} onBack={onClose} />
-      <Info results={results} missing={matched?.missing ?? null} />
+      <TopBar title={t.title} />
       {error && (
         <View style={styles.info}>
           <Body tone="error">{error}</Body>
         </View>
       )}
+      {!matched && !error && <Info results={results} missing={null} />}
       {matched && (
         <>
           <View accessibilityRole="tablist" style={styles.tabs}>
@@ -243,51 +364,30 @@ export function ResultsScreen({ results, onClose }: { results: Results; onClose:
               );
             })}
           </View>
-          <View style={styles.info}>
-            <Body tone="muted">{t.explanations[group]}</Body>
-            <View style={styles.switch} accessibilityRole="radiogroup">
-              {(['list', 'folders'] as const).map((option) => (
-                <Pressable
-                  key={option}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: view === option }}
-                  hitSlop={6}
-                  onPress={() => {
-                    setView(option);
-                    setFolder(null);
-                  }}
-                  style={[styles.chip, view === option && styles.chipSelected]}
-                >
-                  <Text style={[styles.chipText, view === option && styles.chipTextSelected]}>
-                    {t.view[option]}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-            {view === 'list' && (
-              <Pressable
-                accessibilityRole="button"
-                hitSlop={8}
-                onPress={() => setSort(sort === 'size' ? 'path' : 'size')}
-              >
-                <Text style={styles.link}>{sort === 'size' ? t.bySize : t.byFolder}</Text>
-              </Pressable>
-            )}
-            {view === 'folders' && inFolder && (
-              <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setFolder(null)}>
-                <Text style={styles.link}>
-                  {rightToLeft() ? '→' : '←'} {t.allFolders}
-                </Text>
-              </Pressable>
-            )}
-          </View>
+          <BrowseBar
+            view={view}
+            onView={changeView}
+            browsing={browsing}
+            onBrowsing={changeBrowsing}
+            years={years}
+          />
+          {view === 'grid' && (
+            <Grid
+              key={listKey}
+              items={items}
+              months={browsing.sort === 'date'}
+              header={header}
+              onOpen={setOpen}
+            />
+          )}
           {view === 'folders' && !inFolder && (
             <FlatList
-              key={`folders ${group}`}
+              key={listKey}
               data={folders}
               style={styles.list}
               contentContainerStyle={styles.listContent}
               keyExtractor={(entry) => entry.path}
+              ListHeaderComponent={header}
               renderItem={({ item: entry }) => {
                 const name = entry.path ? ltr(entry.path) : text().phone.overview.mainFolder;
                 return (
@@ -311,16 +411,12 @@ export function ResultsScreen({ results, onClose }: { results: Results; onClose:
           )}
           {(view === 'list' || inFolder) && (
             <FlatList
-              key={`${group} ${sort} ${folder}`}
-              data={inFolder ? inFolder.files.map(({ item }) => item) : items}
+              key={listKey}
+              data={shown}
               style={styles.list}
               contentContainerStyle={styles.listContent}
               keyExtractor={(item) => item.key}
-              getItemLayout={(_, index) => ({
-                length: ROW_HEIGHT,
-                offset: ROW_HEIGHT * index,
-                index,
-              })}
+              ListHeaderComponent={header}
               renderItem={({ item }) => (
                 <FileRow
                   volume={item.record.volume}
@@ -336,12 +432,41 @@ export function ResultsScreen({ results, onClose }: { results: Results; onClose:
               windowSize={5}
             />
           )}
+          {view === 'details' && (
+            <FlatList
+              key={listKey}
+              data={items}
+              style={styles.list}
+              contentContainerStyle={styles.listContent}
+              keyExtractor={(item) => item.key}
+              ListHeaderComponent={header}
+              renderItem={({ item }) => (
+                <DetailRow
+                  path={item.record.path}
+                  size={item.record.size}
+                  date={`${formatDay(item.time)}${text().common.listSeparator}${ltr(folderOf(item.record.path))}`}
+                  onPress={() => setOpen(item)}
+                />
+              )}
+              ListEmptyComponent={<Text style={styles.empty}>{t.noFiles}</Text>}
+              initialNumToRender={16}
+              windowSize={5}
+            />
+          )}
         </>
       )}
       {open && <Details item={open} onClose={() => setOpen(null)} />}
     </View>
   );
 }
+
+const remember = (key: 'resultsView' | 'resultsSort', value: string) => {
+  try {
+    MediaScanner.setViewSetting(key, value);
+  } catch {
+    // Only the next visit would forget it.
+  }
+};
 
 const useStyles = themed((colors) =>
   StyleSheet.create({
@@ -350,17 +475,16 @@ const useStyles = themed((colors) =>
     link: { fontSize: 15, fontWeight: '600', color: colors.accent },
     title: { fontSize: 24, fontWeight: '700', color: colors.text },
     info: { paddingHorizontal: 20, paddingBottom: 10, gap: 8 },
-    switch: { flexDirection: 'row', gap: 8 },
-    chip: {
+    header: { paddingTop: 12, backgroundColor: colors.page },
+    gridRow: { flexDirection: 'row', gap: GAP, marginBottom: GAP },
+    month: {
       paddingHorizontal: 16,
-      paddingVertical: 6,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: colors.accent,
+      paddingTop: 16,
+      paddingBottom: 8,
+      fontSize: 16,
+      fontWeight: '700',
+      color: colors.text,
     },
-    chipSelected: { backgroundColor: colors.accent },
-    chipText: { fontSize: 14, fontWeight: '600', color: colors.accent },
-    chipTextSelected: { color: colors.onAccent },
     folder: {
       minHeight: 64,
       justifyContent: 'center',
@@ -386,7 +510,7 @@ const useStyles = themed((colors) =>
     count: { fontSize: 18, fontWeight: '700', color: colors.text },
     tabLabel: { fontSize: 12, color: colors.muted },
     list: { flex: 1, backgroundColor: colors.card },
-    listContent: { paddingBottom: 72 },
+    listContent: { paddingBottom: 16 },
     empty: { padding: 32, textAlign: 'center', fontSize: 15, color: colors.muted },
     backdrop: {
       flex: 1,
@@ -401,8 +525,7 @@ const useStyles = themed((colors) =>
     },
     handleArea: { alignItems: 'center', paddingTop: 12, paddingBottom: 4 },
     handle: { width: 40, height: 4, borderRadius: 2, backgroundColor: colors.muted },
-    // The bottom space keeps the last button above Android's navigation bar.
-    sheetContent: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 56, gap: 12 },
+    sheetContent: { paddingHorizontal: 20, paddingTop: 8, gap: 12 },
     sheetTitle: { fontSize: 18, fontWeight: '600', color: colors.text },
     copy: { gap: 2 },
   }),

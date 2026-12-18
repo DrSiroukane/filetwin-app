@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.LocaleList
 import android.provider.Settings
+import android.view.WindowInsets
 import android.os.Environment
 import android.os.StatFs
 import expo.modules.kotlin.exception.Exceptions
@@ -24,9 +25,9 @@ class MediaScannerModule : Module() {
 
   private val results by lazy { ResultsFile(checkNotNull(appContext.reactContext)) }
 
-  private val appearance by lazy {
-    AppearanceSetting(PreferencesStore(checkNotNull(appContext.reactContext)))
-  }
+  private val preferences by lazy { PreferencesStore(checkNotNull(appContext.reactContext)) }
+  private val appearance by lazy { AppearanceSetting(preferences) }
+  private val viewSettings by lazy { ViewSettings(preferences) }
 
   private val onChange: () -> Unit = { sendEvent("change", progress()) }
 
@@ -85,6 +86,13 @@ class MediaScannerModule : Module() {
     // Synchronous, so the app starts in the right mode.
     Function("getAppearance") { appearance.get() }
     Function("setAppearance") { value: String -> appearance.set(value) }
+
+    // The app draws under Android's navigation bar, so the tabs keep this much space below them.
+    Function("getBottomInset") { bottomInset() }
+
+    // How the results are shown, remembered between visits.
+    Function("getViewSetting") { key: String -> viewSettings.get(key) }
+    Function("setViewSetting") { key: String, value: String -> viewSettings.set(key, value) }
 
     OnNewIntent { intent -> appContext.currentActivity?.intent = intent }
     Function("takeSharedFile") { takeSharedFile() }
@@ -169,12 +177,21 @@ class MediaScannerModule : Module() {
   }
 
   /** What is on the phone now, as lists of the same length, or null without access. */
+  /** The height of Android's navigation bar, in density-independent pixels. */
+  private fun bottomInset(): Double {
+    val view = appContext.currentActivity?.window?.decorView ?: return 0.0
+    val insets = view.rootWindowInsets ?: return 0.0
+    val bottom = insets.getInsets(WindowInsets.Type.navigationBars()).bottom
+    return bottom / view.resources.displayMetrics.density.toDouble()
+  }
+
   private fun currentFiles(): Map<String, Any>? {
     if (scanner.mediaAccess == Access.NONE) return null
     val volumes = ArrayList<String>()
     val paths = ArrayList<String>()
     val sizes = ArrayList<Double>()
     val modified = ArrayList<Double>()
+    val taken = ArrayList<Double>()
     val ids = ArrayList<Double>()
     val videos = ArrayList<Boolean>()
     scanner.library.list { media ->
@@ -182,12 +199,13 @@ class MediaScannerModule : Module() {
       paths.add(media.path)
       sizes.add(media.size.toDouble())
       modified.add(media.modifiedSeconds.toDouble())
+      taken.add(media.takenMs.toDouble())
       ids.add(media.mediaId.toDouble())
       videos.add(media.isVideo)
     }
     return mapOf(
       "volumes" to volumes, "paths" to paths, "sizes" to sizes, "modified" to modified,
-      "ids" to ids, "videos" to videos,
+      "taken" to taken, "ids" to ids, "videos" to videos,
     )
   }
 

@@ -1,7 +1,11 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
-import { rightToLeft, text } from './i18n';
+import { format, rightToLeft, text } from './i18n';
 import { type Palette, palettes } from './palette';
+
+/** The height of Android's navigation bar, which the app draws under. */
+export const InsetContext = createContext(0);
+export const useBottomInset = () => useContext(InsetContext);
 
 /** The colours of the current mode, light or dark (BR-UI-01). */
 export function useColors(): Palette {
@@ -25,13 +29,30 @@ export function themed<T>(make: (colors: Palette) => T): () => T {
   };
 }
 
-export function Card({ title, children }: { title: string; children: ReactNode }) {
+interface CardProps {
+  title: string;
+  /** Numbers the steps on the home screen. */
+  step?: number | undefined;
+  children: ReactNode;
+}
+
+export function Card({ title, step, children }: CardProps) {
   const styles = useStyles();
   return (
     <View style={styles.card}>
-      <Text accessibilityRole="header" style={styles.title}>
-        {title}
-      </Text>
+      <View
+        style={styles.heading}
+        accessible
+        accessibilityRole="header"
+        accessibilityLabel={step ? `${text().phone.home.step(step)}: ${title}` : title}
+      >
+        {step !== undefined && (
+          <Text style={styles.step} importantForAccessibility="no">
+            {format().count(step)}
+          </Text>
+        )}
+        <Text style={styles.title}>{title}</Text>
+      </View>
       {children}
     </View>
   );
@@ -134,7 +155,8 @@ export const useSnackbar = () => useContext(SnackbarContext);
 
 const SNACKBAR_TIME = 6000;
 
-export function SnackbarProvider({ children }: { children: ReactNode }) {
+/** `bottom` keeps the message above the tabs and Android's navigation bar. */
+export function SnackbarProvider({ bottom, children }: { bottom: number; children: ReactNode }) {
   const styles = useStyles();
   const [message, setMessage] = useState<{
     id: number;
@@ -155,7 +177,11 @@ export function SnackbarProvider({ children }: { children: ReactNode }) {
       <View style={styles.fill}>
         {children}
         {message && (
-          <View key={message.id} style={styles.snackbar} accessibilityLiveRegion="polite">
+          <View
+            key={message.id}
+            style={[styles.snackbar, { bottom }]}
+            accessibilityLiveRegion="polite"
+          >
             <Text style={styles.snackbarText}>{message.text}</Text>
             {message.action && (
               <Pressable
@@ -278,8 +304,6 @@ const useStyles = themed((colors) =>
       position: 'absolute',
       left: 16,
       right: 16,
-      // Above Android's navigation bar.
-      bottom: 56,
       flexDirection: 'row',
       alignItems: 'center',
       gap: 16,
@@ -301,7 +325,20 @@ const useStyles = themed((colors) =>
       fontWeight: '600',
     },
     glyph: { fontSize: 24, color: colors.text },
-    title: { fontSize: 18, fontWeight: '600', color: colors.text },
+    heading: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    title: { flex: 1, fontSize: 18, fontWeight: '600', color: colors.text },
+    step: {
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      overflow: 'hidden',
+      textAlign: 'center',
+      textAlignVertical: 'center',
+      fontSize: 15,
+      fontWeight: '700',
+      color: colors.onAccent,
+      backgroundColor: colors.accent,
+    },
     body: { fontSize: 15, lineHeight: 22 },
     notice: { backgroundColor: colors.warningPage, borderRadius: 10, padding: 12 },
     noticeText: { fontSize: 14, lineHeight: 20, color: colors.warning },

@@ -1,3 +1,4 @@
+import { coverage, DESCENDING_FIRST, type FileKind, SORTS, type SortKey } from '@filetwin/core';
 import {
   type KeyboardEvent,
   type PointerEvent,
@@ -17,11 +18,14 @@ import {
   type State,
   type Summary,
 } from '../shared/api';
+import { VIEWS, type ViewMode } from './browse';
 import { ContextMenu, type MenuItem } from './ContextMenu';
+import { DetailsTable } from './DetailsTable';
 import { FileDetails } from './FileDetails';
 import { FileList } from './FileList';
 import { FolderView } from './FolderView';
-import { rightToLeft, text } from './i18n';
+import { GridView } from './GridView';
+import { format, rightToLeft, text } from './i18n';
 import { Path } from './Path';
 import { useToast } from './Toast';
 import { formatBytes, formatCount } from './text';
@@ -99,6 +103,38 @@ function AllFound({ part }: { part: DirectionSummary }) {
   );
 }
 
+/** How much of this side is already on the other, counting identical copies only (BR-UI-09). */
+function Coverage({ part }: { part: DirectionSummary }) {
+  const { copied, probable, all, share } = coverage(part.totals);
+  if (all.files === 0) return null;
+  const { direction } = part;
+  const common = text().common;
+  const t = text().desktop.results;
+  const percent = format().percent(share);
+  const title =
+    direction === 'phone'
+      ? t.sharePhone(percent)
+      : t.shareSide(percent, sideName(direction), otherName(direction));
+  return (
+    <section className="coverage" aria-label={title}>
+      <strong className="percent" aria-hidden="true">
+        {percent}
+      </strong>
+      <div>
+        <p className="share">{title}</p>
+        <div className="bar" aria-hidden="true">
+          <span style={{ width: `${Math.min(share, 1) * 100}%` }} />
+        </div>
+        <p>{common.coverage.amount(copied.files, all.files, copied.bytes, all.bytes)}</p>
+        <p className="muted">
+          {probable.files > 0 && `${common.coverage.probable(probable.files)} `}
+          {common.coverage.identicalOnly}
+        </p>
+      </div>
+    </section>
+  );
+}
+
 function Directions({
   summary,
   direction,
@@ -134,6 +170,12 @@ const MIN_WIDTH = 260;
 const MAX_WIDTH = 720;
 const WIDTH_KEY = 'details-width';
 const VIEW_KEY = 'results-view';
+const SORT_KEY = 'results-sort';
+
+const savedView = (): ViewMode =>
+  VIEWS.find((view) => view === localStorage.getItem(VIEW_KEY)) ?? 'list';
+const savedSort = (): SortKey =>
+  SORTS.find((sort) => sort === localStorage.getItem(SORT_KEY)) ?? 'folder';
 
 /** Between the list and the details. It can be dragged, or moved with the arrow keys. */
 function Divider({ width, onChange }: { width: number; onChange: (width: number) => void }) {
@@ -187,15 +229,27 @@ function Comparison({ summary, state, run }: { summary: Summary; state: State; r
   );
   const [group, setGroup] = useState<ResultGroup>('not-found');
   const [search, setSearch] = useState('');
-  const [sort, setSort] = useState<'path' | 'size' | 'date'>('path');
-  // List or folders, remembered (BR-UI-08).
-  const [view, setView] = useState<'list' | 'folders'>(() =>
-    localStorage.getItem(VIEW_KEY) === 'folders' ? 'folders' : 'list',
-  );
-  const showAs = (next: 'list' | 'folders') => {
+  const [sort, setSort] = useState<SortKey>(savedSort);
+  const [reversed, setReversed] = useState(false);
+  const [kind, setKind] = useState<FileKind | null>(null);
+  const [year, setYear] = useState<number | null>(null);
+  // Remembered (BR-UI-08). The grid needs the files on this computer, so not the phone's.
+  const [chosenView, setView] = useState<ViewMode>(savedView);
+  const views = VIEWS.filter((option) => option !== 'grid' || state.mode === 'folders');
+  const view = views.includes(chosenView) ? chosenView : 'list';
+  const showAs = (next: ViewMode) => {
     setView(next);
     localStorage.setItem(VIEW_KEY, next);
   };
+  const sortBy = (next: SortKey, reverse = false) => {
+    setSort(next);
+    setReversed(reverse);
+    localStorage.setItem(SORT_KEY, next);
+  };
+  // The years to filter by, and the totals of what is shown.
+  const [shown, setShown] = useState<{ total: number; bytes: number; years: number[] } | null>(
+    null,
+  );
   const [selected, setSelected] = useState<number | null>(null);
   const [menu, setMenu] = useState<{ row: Row; x: number; y: number } | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
@@ -261,8 +315,34 @@ function Comparison({ summary, state, run }: { summary: Summary; state: State; r
   const part =
     summary.directions.find((candidate) => candidate.direction === direction) ??
     summary.directions[0];
+  const query = {
+    direction: part?.direction ?? direction,
+    group,
+    search,
+    sort,
+    reversed,
+    kinds: kind ? [kind] : [],
+    year,
+  };
+  const queryKey = `${JSON.stringify(query)} ${summary.revision}`;
+  // queryKey stands for the query, which is a new object each time.
+  useEffect(() => {
+    let current = true;
+    window.filetwin
+      .getRows({ ...query, offset: 0, limit: 1 })
+      .then(({ total, bytes, years }) => current && setShown({ total, bytes, years }));
+    return () => {
+      current = false;
+    };
+  }, [queryKey]);
   if (!part) return null;
   const folders = state.mode === 'folders';
+  // The phone has photos and videos. Two places have the kinds the user chose.
+  const kinds: FileKind[] = folders ? state.kinds : ['images', 'videos'];
+  const narrowed = search.trim() !== '' || kind !== null || year !== null;
+  const browse = text().common.browse;
+  const descending = DESCENDING_FIRST[sort] !== reversed;
+  const select = (index: number | null) => setSelected(index);
   return (
     <>
       {summary.directions.length > 1 && (
@@ -275,6 +355,7 @@ function Comparison({ summary, state, run }: { summary: Summary; state: State; r
           }}
         />
       )}
+      <Coverage part={part} />
       {!part.complete && <p className="notice">{t.incomplete}</p>}
       <AllFound part={part} />
       <Problems problems={state.problems} />
@@ -311,26 +392,81 @@ function Comparison({ summary, state, run }: { summary: Summary; state: State; r
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
-          <fieldset className="modes view" aria-label={t.view.label}>
-            {(['list', 'folders'] as const).map((option) => (
+          <fieldset className="modes view" aria-label={browse.views.label}>
+            {views.map((option) => (
               <button
                 key={option}
                 type="button"
                 aria-pressed={view === option}
                 onClick={() => showAs(option)}
               >
-                {t.view[option]}
+                {browse.views[option]}
               </button>
             ))}
           </fieldset>
-          <label hidden={view === 'folders'}>
-            {t.sortBy}{' '}
-            <select value={sort} onChange={(event) => setSort(event.target.value as typeof sort)}>
-              <option value="path">{t.sort.path}</option>
-              <option value="size">{t.sort.size}</option>
-              <option value="date">{t.sort.date}</option>
-            </select>
-          </label>
+          {view !== 'folders' && (
+            <>
+              <label>
+                {browse.sort.label}{' '}
+                <select value={sort} onChange={(event) => sortBy(event.target.value as SortKey)}>
+                  {SORTS.map((option) => (
+                    <option key={option} value={option}>
+                      {browse.sort[option]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                className="secondary order"
+                aria-label={browse.reverse}
+                aria-pressed={reversed}
+                title={browse.reverse}
+                onClick={() => setReversed(!reversed)}
+              >
+                {descending ? '↓' : '↑'}
+              </button>
+            </>
+          )}
+          {kinds.length > 1 && (
+            <label>
+              {browse.kind}{' '}
+              <select
+                value={kind ?? ''}
+                onChange={(event) => setKind((event.target.value || null) as FileKind | null)}
+              >
+                <option value="">{browse.allKinds}</option>
+                {kinds.map((option) => (
+                  <option key={option} value={option}>
+                    {text().desktop.kinds[option]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {(shown?.years.length ?? 0) > 0 && (
+            <label>
+              {browse.year}{' '}
+              <select
+                value={year ?? ''}
+                onChange={(event) =>
+                  setYear(event.target.value ? Number(event.target.value) : null)
+                }
+              >
+                <option value="">{browse.allYears}</option>
+                {shown?.years.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {narrowed && shown && (
+            <span className="muted" aria-live="polite">
+              {browse.shown(shown.total, shown.bytes)}
+            </span>
+          )}
           <span className="spacer" />
           {!folders && (
             <button type="button" className="secondary" onClick={exportAs('phone')}>
@@ -342,20 +478,41 @@ function Comparison({ summary, state, run }: { summary: Summary; state: State; r
           </button>
         </div>
         <div className="split">
-          {view === 'list' ? (
+          {view === 'list' && (
             <FileList
-              key={`${part.direction} ${group} ${sort} ${search} ${summary.revision}`}
-              query={{ direction: part.direction, group, search, sort }}
+              key={queryKey}
+              query={query}
               selected={selected}
-              onSelect={setSelected}
+              onSelect={select}
               onMenu={(row, x, y) => setMenu({ row, x, y })}
             />
-          ) : (
-            <FolderView
-              key={`${part.direction} ${group} ${search} ${summary.revision}`}
-              query={{ direction: part.direction, group, search }}
+          )}
+          {view === 'details' && (
+            <DetailsTable
+              key={queryKey}
+              query={query}
               selected={selected}
-              onSelect={setSelected}
+              onSelect={select}
+              onMenu={(row, x, y) => setMenu({ row, x, y })}
+              onSort={(column) => (column === sort ? setReversed(!reversed) : sortBy(column))}
+            />
+          )}
+          {view === 'grid' && (
+            <GridView
+              key={queryKey}
+              query={query}
+              revision={summary.revision}
+              selected={selected}
+              onSelect={select}
+              onMenu={(row, x, y) => setMenu({ row, x, y })}
+            />
+          )}
+          {view === 'folders' && (
+            <FolderView
+              key={queryKey}
+              query={query}
+              selected={selected}
+              onSelect={select}
               onMenu={(row, x, y) => setMenu({ row, x, y })}
             />
           )}

@@ -38,6 +38,22 @@ describe('numbers and dates', () => {
     expect(formatFor('fr').count(1_234_567).replace(/\s/g, ' ')).toBe('1 234 567');
     expect(formatFor('fr').date(time)).toMatch(/18 déc\. 2026/);
   });
+
+  it('writes months and days without the time', () => {
+    expect(formatFor('en').month(time)).toBe('December 2026');
+    expect(formatFor('fr').month(time)).toBe('décembre 2026');
+    expect(formatFor('ar').month(time)).toBe('ديسمبر 2026');
+    expect(formatFor('en').day(time)).toBe('18 Dec 2026');
+  });
+
+  it('BR-UI-09: writes shares with one decimal, never 0% or 100% when not exact', () => {
+    expect(formatFor('en').percent(70 / 15_275)).toBe('0.5%');
+    expect(formatFor('en').percent(0)).toBe('0%');
+    expect(formatFor('en').percent(1)).toBe('100%');
+    expect(formatFor('en').percent(1 / 15_275)).toBe('< 0.1%');
+    expect(formatFor('en').percent(15_274 / 15_275)).toBe('99.9%');
+    expect(formatFor('fr').percent(0.125).replace(/\s/g, ' ')).toBe('12,5 %');
+  });
 });
 
 describe('BR-UI-05: plurals', () => {

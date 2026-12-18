@@ -38,6 +38,32 @@ export const en = (f: Format) => {
       language: { title: 'Language', auto: 'Automatic' },
       listSeparator: ', ',
       sides: { a: 'A', b: 'B' },
+      browse: {
+        views: {
+          label: 'View',
+          grid: 'Grid',
+          list: 'List',
+          details: 'Details',
+          folders: 'Folders',
+        },
+        sort: { label: 'Sort by', size: 'Size', name: 'Name', date: 'Date', folder: 'Folder' },
+        reverse: 'Reverse the order',
+        filters: 'Filters',
+        kind: 'Kind',
+        allKinds: 'All kinds',
+        year: 'Year',
+        allYears: 'All years',
+        noDate: 'No date',
+        clear: 'Clear filters',
+        shown: (count: number, bytes: number) => `${files(count)}, ${f.bytes(bytes)}`,
+      },
+      coverage: {
+        amount: (copied: number, all: number, bytes: number, allBytes: number) =>
+          `${f.count(copied)} of ${files(all)} · ${f.bytes(bytes)} of ${f.bytes(allBytes)}`,
+        probable: (count: number) =>
+          `Not counted: ${files(count)} with a probable other version, which is not a copy.`,
+        identicalOnly: 'Only identical copies count.',
+      },
     },
     desktop: {
       modes: { label: 'What to compare', phone: 'Phone and computer', folders: 'Two folders' },
@@ -126,15 +152,29 @@ export const en = (f: Format) => {
         tabs: 'Results',
         searched: (folders: string[]) => `Searched: ${folders.map(ltr).join(', ')}`,
         search: 'Search names and folders',
-        sortBy: 'Sort by',
-        sort: { path: 'Folder', size: 'Largest first', date: 'Newest first' },
         saveForPhone: 'Save for phone',
         saveTable: 'Save as table',
         saved: (path: string) => `Saved as ${ltr(path)}`,
         savedForPhone: (path: string) =>
           `Saved as ${ltr(path)}. Copy it to your phone and open it in FileTwin there.`,
         showInFolder: 'Show in folder',
-        view: { label: 'Show as', list: 'List', folders: 'Folders' },
+        columns: {
+          name: 'Name',
+          folder: 'Folder',
+          size: 'Size',
+          date: 'Modified',
+          note: {
+            identical: 'Copy',
+            probable: 'Probable version',
+            'not-checked': 'Why',
+            'not-found': '',
+          },
+        },
+        sharePhone: (percent: string) => `${percent} of the phone's files are on this computer`,
+        shareSide: (percent: string, side: string, other: string) =>
+          `${percent} of side ${side}'s files are in side ${other}`,
+        cloudOnly: 'In the cloud only, so no picture is shown',
+        grid: 'Files as pictures',
         tree: 'Files by folder',
         moreInFolder: (shown: number, total: number) =>
           `Showing ${f.count(shown)} of ${files(total)} in this folder. Search to find the others.`,
@@ -342,7 +382,13 @@ export const en = (f: Format) => {
       toastClose: 'Close the message',
     },
     phone: {
-      settingsButton: 'Settings',
+      tabs: {
+        label: 'Sections',
+        home: 'Home',
+        results: 'Results',
+        space: 'Space',
+        settings: 'Settings',
+      },
       home: {
         title: 'Photos and videos',
         photos: (count: number) => `Photos, ${files(count)}`,
@@ -350,7 +396,14 @@ export const en = (f: Format) => {
         free: 'Free on the phone',
         freeValue: (free: number, total: number) => `${f.bytes(free)} of ${f.bytes(total)}`,
         notIncluded: "Apps, documents and system files aren't included.",
-        seeSpace: 'See what takes space',
+        summaryTitle: 'Already on your computer',
+        share: 'of your photos and videos',
+        shareLabel: (percent: string) =>
+          `${percent} of your photos and videos are already on your computer`,
+        noResults:
+          'Scan, send the report to your computer, then open its results here to see what it already has.',
+        seeResults: 'See results',
+        step: (n: number) => `Step ${f.count(n)}`,
       },
       access: {
         title: 'Let FileTwin see your photos and videos',
@@ -455,13 +508,13 @@ export const en = (f: Format) => {
             one: `${files(count)} from the results is no longer on this phone, or not shared with FileTwin.`,
             other: `${files(count)} from the results are no longer on this phone, or not shared with FileTwin.`,
           }),
-        view: { list: 'List', folders: 'Folders' },
+        search: 'Search names and folders',
+        kinds: { photos: 'Photos', videos: 'Videos' },
+        item: (name: string, size: number, date: string) => `${name}, ${f.bytes(size)}, ${date}`,
         allFolders: 'All folders',
         folder: (name: string, count: number, bytes: number) =>
           `${name}: ${files(count)}, ${f.bytes(bytes)}`,
         noAccess: 'FileTwin has no access to your photos and videos.',
-        bySize: 'Largest first. Sort by folder',
-        byFolder: 'By folder. Sort by size',
         noFiles: 'No files',
         tab: (label: string, count: number) => `${label}: ${files(count)}`,
         suggestion: (clues: string, size: number, date: string) =>

@@ -2,16 +2,7 @@ import { useState } from 'react';
 import MediaScanner, { type Progress, type Status } from '../modules/media-scanner';
 import { askForNotifications } from './access';
 import { text } from './i18n';
-import {
-  explainStop,
-  explainUnread,
-  formatBytes,
-  formatCount,
-  formatDate,
-  formatFiles,
-  messageOf,
-  sum,
-} from './text';
+import { explainStop, explainUnread, formatDate, formatFiles, messageOf, sum } from './text';
 import { Body, Button, Card, Notice, ProgressBar, Row } from './ui';
 
 function Running({ progress }: { progress: Progress }) {
@@ -27,7 +18,7 @@ function Running({ progress }: { progress: Progress }) {
   );
 }
 
-export function ScanCard({ status }: { status: Status }) {
+export function ScanCard({ status, step }: { status: Status; step?: number }) {
   const [error, setError] = useState<string | null>(null);
   const { progress, lastScan, totals } = status;
   const failure = error ?? (status.failure && messageOf(new Error(status.failure)));
@@ -41,7 +32,7 @@ export function ScanCard({ status }: { status: Status }) {
 
   if (progress) {
     return (
-      <Card title={t.scanning}>
+      <Card title={t.scanning} step={step}>
         <Running progress={progress} />
         <Button label={t.stop} secondary onPress={() => MediaScanner.stop()} />
       </Card>
@@ -54,7 +45,7 @@ export function ScanCard({ status }: { status: Status }) {
   const reasons = [...new Set(unread.map((total) => total.state))];
 
   return (
-    <Card title={t.title}>
+    <Card title={t.title} step={step}>
       {lastScan ? (
         <>
           <Row label={t.last} value={formatDate(lastScan.startedAt)} />
