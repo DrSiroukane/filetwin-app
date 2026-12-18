@@ -12,12 +12,34 @@
   --success-soft: #e3f5e8;
   --error: #b3261e;
   --error-soft: #fdecea;
+  --on-accent: #ffffff;
+  /* Lets Chromium draw checkboxes, lists and scroll bars in the same mode. */
+  color-scheme: light dark;
   color: var(--text);
   background: var(--page);
   font:
     14px / 1.5 "Segoe UI",
     system-ui,
     sans-serif;
+}
+/* The same values as the phone. See appearance_plan in filetwin-plans. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0f1419;
+    --card: #1a2129;
+    --text: #e6ebf0;
+    --muted: #9aa7b4;
+    --line: #2c3742;
+    --accent: #5aa2f0;
+    --accent-soft: #1b2e45;
+    --warning: #f5b85c;
+    --warning-soft: #3a2a12;
+    --success: #7fd49b;
+    --success-soft: #15301f;
+    --error: #ff8a80;
+    --error-soft: #3d1a18;
+    --on-accent: #0f1419;
+  }
 }
 * {
   box-sizing: border-box;
@@ -66,7 +88,7 @@ button {
   border: 1px solid var(--accent);
   border-radius: 8px;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
@@ -188,6 +210,10 @@ select {
 .modes button[aria-pressed="true"] {
   background: var(--card);
   font-weight: 600;
+}
+.modes.appearance {
+  grid-template-columns: repeat(3, 1fr);
+  margin-top: auto;
 }
 .kinds {
   display: grid;

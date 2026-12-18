@@ -1,5 +1,5 @@
 // Uses the built app as a person would. Only the system's file dialogs are replaced.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { ResultReader } from '@filetwin/core';
@@ -15,7 +15,15 @@ let app: ElectronApplication;
 let page: Page;
 
 async function launch() {
-  app = await _electron.launch({ args: [root, `--user-data-dir=${data.path('profile')}`] });
+  // DARK=1 runs every test in dark mode, to look at the screenshots.
+  if (process.env.DARK && !existsSync(data.path('profile/appearance.json'))) {
+    data.write('profile/appearance.json', JSON.stringify({ appearance: 'dark' }));
+  }
+  app = await _electron.launch({
+    args: [root, `--user-data-dir=${data.path('profile')}`],
+    // Playwright would otherwise make every page light. The app's own choice must show.
+    colorScheme: null,
+  });
   page = await app.firstWindow();
   page.on('pageerror', (error) => {
     throw error;
@@ -76,7 +84,7 @@ test('the page is isolated from the computer', async () => {
       typeof require,
       Object.keys(window.filetwin).length,
     ]),
-  ).toEqual(['undefined', 'undefined', 15]);
+  ).toEqual(['undefined', 'undefined', 17]);
   // BR-PRIV-01
   const answer = await page.evaluate(() =>
     fetch('https://example.com').then(
@@ -325,4 +333,37 @@ test('BR-SAFE-02: says plainly when every file has a copy, without suggesting to
     'Every checked file from side A has an identical copy on side B.',
   );
   expect(await page.locator('body').innerText()).not.toMatch(/safe to|can (now )?(be )?delete/i);
+});
+
+test('BR-UI-01: follows Windows, or the mode the user chooses, after a restart too', async () => {
+  const dark = () => page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches);
+  const background = () =>
+    page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
+  const windows = () => app.evaluate(({ nativeTheme }) => nativeTheme.shouldUseDarkColors);
+  const choice = (name: string) =>
+    page.getByRole('group', { name: 'Appearance' }).getByRole('button', { name });
+
+  await choice('Dark').click();
+  await expect.poll(dark).toBe(true);
+  expect(await background()).toBe('rgb(15, 20, 25)');
+  await picture('7-dark');
+
+  await app.close();
+  await launch();
+  await expect(choice('Dark')).toHaveAttribute('aria-pressed', 'true');
+  expect(await dark()).toBe(true);
+  expect(
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0]?.getBackgroundColor(),
+    ),
+  ).toBe('#0F1419');
+
+  await choice('Light').click();
+  await expect.poll(dark).toBe(false);
+  expect(await background()).toBe('rgb(244, 246, 248)');
+
+  await choice('Auto').click();
+  await expect(choice('Auto')).toHaveAttribute('aria-pressed', 'true');
+  expect(await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe('system');
+  await expect.poll(dark).toBe(await windows());
 });

@@ -1,7 +1,8 @@
+import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session, shell } from 'electron';
 import { z } from 'zod';
-import { PLACES, requestSchema } from '../shared/api';
+import { APPEARANCES, type Appearance, PLACES, requestSchema } from '../shared/api';
 import { ScannerProcess } from './scanner';
 
 const developmentUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL;
@@ -33,6 +34,39 @@ function handle(channel: string, handler: Handler) {
 }
 
 const parent = () => window as BrowserWindow;
+
+/**
+ * Light or dark (BR-UI-01). Saved here rather than by the scanner, because the window needs it
+ * before it opens. Electron then tells the page, the title bar and the dialogs.
+ */
+const appearanceFile = () => join(app.getPath('userData'), 'appearance.json');
+const appearanceSchema = z.enum(APPEARANCES);
+
+function savedAppearance(): Appearance {
+  try {
+    return appearanceSchema.parse(JSON.parse(readFileSync(appearanceFile(), 'utf8')).appearance);
+  } catch {
+    return 'auto';
+  }
+}
+
+function applyAppearance(appearance: Appearance) {
+  nativeTheme.themeSource = appearance === 'auto' ? 'system' : appearance;
+  window?.setBackgroundColor(pageColor());
+}
+
+/** The page's own colour, so that the window never flashes another one. */
+const pageColor = () => (nativeTheme.shouldUseDarkColors ? '#0F1419' : '#F4F6F8');
+
+handle('getAppearance', async () => savedAppearance());
+
+handle('setAppearance', async (value) => {
+  const appearance = appearanceSchema.parse(value);
+  const temporary = `${appearanceFile()}.tmp`;
+  writeFileSync(temporary, JSON.stringify({ appearance }));
+  renameSync(temporary, appearanceFile());
+  applyAppearance(appearance);
+});
 
 handle('request', (value) => scanner.send(requestSchema.parse(value)));
 
@@ -124,7 +158,7 @@ function createWindow() {
     minWidth: 860,
     minHeight: 560,
     show: false,
-    backgroundColor: '#F4F6F8',
+    backgroundColor: pageColor(),
     title: 'FileTwin',
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/index.cjs'),
@@ -166,6 +200,9 @@ if (!app.requestSingleInstanceLock()) {
         answer({ cancel: !/^(file|devtools|blob|data):/.test(details.url) });
       });
     }
+    applyAppearance(savedAppearance());
+    // With Auto, the window's own colour follows Windows too.
+    nativeTheme.on('updated', () => window?.setBackgroundColor(pageColor()));
     createWindow();
   });
 }

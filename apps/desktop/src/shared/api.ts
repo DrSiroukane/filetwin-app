@@ -13,6 +13,10 @@ export type Mode = (typeof MODES)[number];
 export const PLACES = ['search', 'a', 'b'] as const;
 export type Place = (typeof PLACES)[number];
 
+/** Auto follows Windows (BR-UI-01). */
+export const APPEARANCES = ['auto', 'light', 'dark'] as const;
+export type Appearance = (typeof APPEARANCES)[number];
+
 /** Whose files a list shows: the phone's, side A's or side B's. */
 export const DIRECTIONS = ['phone', 'a', 'b'] as const;
 export type Direction = (typeof DIRECTIONS)[number];
@@ -174,6 +178,8 @@ export interface Api {
   /** Opens a folder dialog and adds the folder to a place. Returns an error message, or null. */
   chooseFolder(place: Place): Promise<string | null>;
   setMode(mode: Mode): Promise<void>;
+  getAppearance(): Promise<Appearance>;
+  setAppearance(appearance: Appearance): Promise<void>;
   setKinds(kinds: FileKind[]): Promise<void>;
   removeFolder(id: number): Promise<void>;
   start(fromScratch: boolean): Promise<void>;

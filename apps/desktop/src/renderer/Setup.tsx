@@ -1,5 +1,14 @@
 import { FILE_KINDS, type FileKind } from '@filetwin/core';
-import type { FolderState, Mode, PhoneReport, Place, State } from '../shared/api';
+import { useEffect, useState } from 'react';
+import {
+  APPEARANCES,
+  type Appearance,
+  type FolderState,
+  type Mode,
+  type PhoneReport,
+  type Place,
+  type State,
+} from '../shared/api';
 import { formatAge, formatBytes, formatDate, formatFiles, isOld } from './text';
 
 type Run = (action: () => Promise<unknown>) => void;
@@ -147,6 +156,41 @@ function Kinds({ state, run }: { state: State; run: Run }) {
   );
 }
 
+const APPEARANCE_LABELS: Record<Appearance, string> = {
+  auto: 'Auto',
+  light: 'Light',
+  dark: 'Dark',
+};
+
+/** Light or dark. Auto follows Windows (BR-UI-01). */
+function AppearanceSwitch({ run }: { run: Run }) {
+  const [appearance, setAppearance] = useState<Appearance | null>(null);
+  useEffect(() => {
+    window.filetwin.getAppearance().then(setAppearance);
+  }, []);
+  if (!appearance) return null;
+  return (
+    <fieldset className="modes appearance" aria-label="Appearance">
+      {APPEARANCES.map((choice) => (
+        <button
+          key={choice}
+          type="button"
+          aria-pressed={appearance === choice}
+          title={choice === 'auto' ? 'Follows the light or dark mode of Windows' : undefined}
+          onClick={() =>
+            run(async () => {
+              await window.filetwin.setAppearance(choice);
+              setAppearance(choice);
+            })
+          }
+        >
+          {APPEARANCE_LABELS[choice]}
+        </button>
+      ))}
+    </fieldset>
+  );
+}
+
 function ModeSwitch({ state, run }: { state: State; run: Run }) {
   return (
     <fieldset className="modes" aria-label="What to compare">
@@ -252,6 +296,7 @@ export function Setup({ state, error, run }: { state: State; error: string | nul
         </section>
       )}
       <p className="muted small">FileTwin never changes or deletes your files.</p>
+      <AppearanceSwitch run={run} />
     </aside>
   );
 }
