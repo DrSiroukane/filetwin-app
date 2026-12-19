@@ -34,6 +34,7 @@ const api: Api = {
   decide: (index, suggestion, decision) => request({ type: 'decide', index, suggestion, decision }),
   showCopy: (index, copy) => ipcRenderer.invoke('showCopy', index, copy),
   getThumbnail: (index) => ipcRenderer.invoke('getThumbnail', index),
+  trashFiles: (indexes) => ipcRenderer.invoke('trashFiles', indexes),
   exportResults: (kind) => ipcRenderer.invoke('exportResults', kind),
   showSaved: () => ipcRenderer.invoke('showSaved'),
   copyText: (text) => ipcRenderer.invoke('copyText', text),

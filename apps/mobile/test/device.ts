@@ -98,7 +98,12 @@ function lowestTap(nodes: ReturnType<typeof screen>, node: { id: string }) {
 }
 
 /** Taps something, scrolling to find it if needed: first down, then from the top. */
-export async function tap(wanted: Wanted) {
+export const tap = (wanted: Wanted) => press(wanted, false);
+
+/** Presses something for a second, as to start choosing files. */
+export const longPress = (wanted: Wanted) => press(wanted, true);
+
+async function press(wanted: Wanted, long: boolean) {
   const matches = ({ text }: { text: string }) =>
     wanted instanceof RegExp ? wanted.test(text) : text === wanted;
   let before: { x: number; y: number } | undefined;
@@ -108,7 +113,8 @@ export async function tap(wanted: Wanted) {
     // Only once it stays in place: a list may still be moving after a swipe.
     const still = found && before && Math.abs(found.y - before.y) < 3;
     if (found && still && found.y < lowestTap(nodes, found)) {
-      shell(`input tap ${Math.round(found.x)} ${Math.round(found.y)}`);
+      const [x, y] = [Math.round(found.x), Math.round(found.y)];
+      shell(long ? `input swipe ${x} ${y} ${x} ${y} 1000` : `input tap ${x} ${y}`);
       return;
     }
     before = found;

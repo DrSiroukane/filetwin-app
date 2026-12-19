@@ -1,6 +1,6 @@
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { type Language, messagesFor, pickLanguage } from '@filetwin/i18n';
+import { formatFor, type Language, ltr, messagesFor, pickLanguage } from '@filetwin/i18n';
 import {
   app,
   BrowserWindow,
@@ -25,6 +25,7 @@ import {
   requestSchema,
   type Thumbnail,
   type Thumbnailable,
+  type TrashPlan,
 } from '../shared/api';
 import { ScannerProcess } from './scanner';
 
@@ -248,6 +249,67 @@ handle('getThumbnail', async (index) => {
     // Windows has no picture for this kind of file.
     return none;
   }
+});
+
+/** The files that stay, with why, a few of them by name. */
+function refusedText(plan: TrashPlan) {
+  const text = t().desktop.dialogs.trash;
+  if (plan.refused.length === 0) return '';
+  const shown = plan.refused
+    .slice(0, 5)
+    .map(({ path, reason }) => `• ${ltr(path)}: ${text.reasons[reason]}`);
+  if (plan.refused.length > 5) shown.push(text.more(plan.refused.length - 5));
+  return [text.refused(plan.refused.length), ...shown].join('\n');
+}
+
+// BR-SAFE-04 to BR-SAFE-06: identical files only, checked, asked first, and to the Recycle Bin.
+handle('trashFiles', async (value) => {
+  // The window only gives numbers, so it can't make this delete an arbitrary path.
+  const indexes = z.array(position).min(1).max(1_000_000).parse(value);
+  const text = t().desktop.dialogs.trash;
+  const plan = (await scanner.send({ type: 'trashPlan', indexes })) as TrashPlan;
+  if (plan.files.length === 0) {
+    await dialog.showMessageBox(parent(), {
+      type: 'info',
+      message: text.none,
+      detail: refusedText(plan),
+      noLink: true,
+    });
+    return null;
+  }
+  const bytes = plan.files.reduce((total, file) => total + file.size, 0);
+  const { response } = await dialog.showMessageBox(parent(), {
+    type: 'warning',
+    message: text.message(plan.files.length, bytes),
+    detail: [
+      text.seen(plan.copyDrives.join(', '), formatFor(language).date(plan.comparedAt)),
+      text.restore,
+      refusedText(plan),
+    ]
+      .filter(Boolean)
+      .join('\n\n'),
+    buttons: [text.button, t().common.cancel],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true,
+  });
+  if (response !== 0) return null;
+  // Checked again: a file may have changed while the question was open.
+  const again = (await scanner.send({
+    type: 'trashPlan',
+    indexes: plan.files.map((file) => file.index),
+  })) as TrashPlan;
+  const moved: number[] = [];
+  for (const file of again.files) {
+    try {
+      await shell.trashItem(file.path);
+      moved.push(file.index);
+    } catch {
+      // Counted below with the files that changed meanwhile.
+    }
+  }
+  if (moved.length > 0) await scanner.send({ type: 'forgetDeleted', indexes: moved });
+  return { moved: moved.length, failed: plan.files.length - moved.length };
 });
 
 handle('exportResults', async (value) => {

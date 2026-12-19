@@ -46,3 +46,19 @@ describe('BR-UI-05: every text exists in each language', () => {
     expect(latin.map(([path]) => path)).toEqual([]);
   });
 });
+
+describe('BR-SAFE-03: the apps say what they delete', () => {
+  // Saying that they never delete would no longer be true. Clearing FileTwin's own data, which
+  // touches no file, may still say so.
+  const untrue: Record<(typeof LANGUAGES)[number], RegExp> = {
+    en: /never (changes, moves or deletes|changes or deletes|deletes)|only reports/i,
+    fr: /ne supprime jamais|ni ne supprime jamais|ne fait que constater/i,
+    ar: /يحذفها أبدًا|يحذفه أبدًا|يكتفي بالإبلاغ/,
+  };
+  for (const language of LANGUAGES) {
+    it(`no ${language} text says that FileTwin never deletes`, () => {
+      const said = texts(messagesFor(language)).filter(([, text]) => untrue[language].test(text));
+      expect(said).toEqual([]);
+    });
+  }
+});

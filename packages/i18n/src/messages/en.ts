@@ -108,7 +108,8 @@ export const en = (f: Format) => {
         compareAgain: 'Compare again',
         readAgain: 'Compare and read every file again',
         readAgainHint: 'Normally, files that look unchanged are not read again.',
-        promise: 'FileTwin never changes or deletes your files.',
+        promise:
+          'FileTwin never changes your files. It deletes only what you choose, to the Recycle Bin, after asking.',
         settings: 'Settings',
       },
       results: {
@@ -158,6 +159,16 @@ export const en = (f: Format) => {
         savedForPhone: (path: string) =>
           `Saved as ${ltr(path)}. Copy it to your phone and open it in FileTwin there.`,
         showInFolder: 'Show in folder',
+        selection: {
+          check: (name: string) => `Select ${name}`,
+          selected: (count: number, bytes: number) =>
+            `${f.count(count)} selected, ${f.bytes(bytes)}`,
+          move: 'Move to Recycle Bin',
+          clear: 'Clear selection',
+          moved: (count: number) => `${files(count)} moved to the Recycle Bin.`,
+          failed: (count: number) =>
+            `${files(count)} could not be moved, and stayed where they were.`,
+        },
         columns: {
           name: 'Name',
           folder: 'Folder',
@@ -287,6 +298,29 @@ export const en = (f: Format) => {
         scannerStopped: 'The scanner stopped unexpectedly. Please try again.',
       },
       dialogs: {
+        trash: {
+          message: (count: number, bytes: number) =>
+            `Move ${files(count)} (${f.bytes(bytes)}) to the Recycle Bin?`,
+          seen: (drives: string, date: string) =>
+            `FileTwin checked just now that an identical copy of each is still in ${drives}. They were compared on ${date}.`,
+          restore: 'You can restore them from the Recycle Bin in Windows.',
+          refused: (count: number) =>
+            f.plural(count, {
+              one: `${files(count)} stays where it is:`,
+              other: `${files(count)} stay where they are:`,
+            }),
+          reasons: {
+            'not-identical': 'no identical copy',
+            'not-connected': 'its drive is not connected',
+            'no-recycle-bin': 'on a drive without a Recycle Bin, where deleting is permanent',
+            'cloud-only': 'only in the cloud',
+            changed: 'changed since the comparison',
+            'copy-gone': 'its copy is no longer there as it was',
+          },
+          more: (count: number) => `and ${f.count(count)} more`,
+          button: 'Move to Recycle Bin',
+          none: 'None of these files can go to the Recycle Bin.',
+        },
         clearing: {
           hashes: {
             message: 'Forget the files FileTwin read?',
@@ -361,7 +395,7 @@ export const en = (f: Format) => {
           version: (version: string) => `Version ${version}`,
           text: 'FileTwin finds which of your files already have a copy: the files of a phone on this computer, or the files of one folder in another.',
           promises: [
-            'It only reports. It never changes, moves or deletes a file.',
+            'It never changes or moves a file. It deletes only the identical files you choose, to the Recycle Bin, after asking.',
             'It works without the internet. Nothing it finds leaves this computer by itself.',
             'It reads each file once, and remembers it until the file changes.',
           ],
@@ -410,7 +444,8 @@ export const en = (f: Format) => {
         why: 'FileTwin lists them and calculates a fingerprint of each one, so your computer can tell which it already has.',
         locations:
           'It also asks for the locations stored in them. Android otherwise hides that part of each file, which makes the fingerprint wrong. Locations are never put in a report.',
-        never: 'It never changes or deletes your files, and nothing leaves your phone by itself.',
+        never:
+          'It never changes your files. It deletes only the files you choose, to the trash, after asking. Nothing leaves your phone by itself.',
         choose: 'Choose access',
         locationTitle: 'Photo locations are off',
         locationWhy:
@@ -543,7 +578,7 @@ export const en = (f: Format) => {
       trash: {
         title: 'Trash',
         intro:
-          "Photos and videos in Android's trash. Tap one to restore it. Android deletes them for ever when their time is up.",
+          "Photos and videos in Android's trash. Select them to restore them or delete them for ever. Android deletes them for ever when their time is up.",
         empty: 'The trash is empty.',
         daysLeft: (days: number) =>
           days < 1
@@ -566,6 +601,27 @@ export const en = (f: Format) => {
         restoreMessage: (name: string) => `${name} goes back to its folder and to the gallery.`,
         restore: 'Restore',
         restored: 'Restored.',
+        selected: (count: number, bytes: number) => `${f.count(count)} selected, ${f.bytes(bytes)}`,
+        selectAll: 'Select all',
+        endSelection: 'Stop selecting',
+        moveManyMessage: (count: number, bytes: number) =>
+          `${files(count)} (${f.bytes(bytes)}) go to Android's trash. You can restore them there for 30 days.`,
+        seenMany: (drives: string, date: string) =>
+          `Their identical copies were on ${drives}. The oldest was seen on ${date}.`,
+        movedMany: (count: number) => `${files(count)} moved to the trash.`,
+        leftOut: (count: number, names: string) =>
+          f.plural(count, {
+            one: `${files(count)} changed since the scan and stayed: ${names}`,
+            other: `${files(count)} changed since the scan and stayed: ${names}`,
+          }),
+        restoreManyTitle: (count: number) => `Restore ${files(count)}?`,
+        restoreManyMessage: 'They go back to their folders and to the gallery.',
+        restoredMany: (count: number) => `${files(count)} restored.`,
+        deleteTitle: 'Delete for ever?',
+        deleteMessage: (count: number, bytes: number) =>
+          `${files(count)} (${f.bytes(bytes)}) will be deleted for ever. This cannot be undone.`,
+        deleteButton: 'Delete for ever',
+        deleted: (count: number) => `${files(count)} deleted for ever.`,
       },
       overview: {
         title: 'What takes space',
@@ -643,7 +699,7 @@ export const en = (f: Format) => {
         about: {
           title: 'About FileTwin',
           version: 'Version',
-          text: 'FileTwin finds which of your photos and videos are already on your computer. It only reports: it never changes, moves or deletes a file.',
+          text: 'FileTwin finds which of your photos and videos are already on your computer. It never changes or moves a file, and deletes only the identical files you choose, to the trash, after asking.',
           offline:
             'It has no internet access. A report or a file of results leaves the phone only when you save or share it.',
         },

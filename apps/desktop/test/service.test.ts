@@ -817,6 +817,55 @@ describe('comparing two places', () => {
     ]);
   });
 
+  it('BR-SAFE-04, BR-SAFE-05: lets only checked identical files go to the Recycle Bin', async () => {
+    disk.write('A/keep.jpg', 'beach');
+    const edited = disk.write('A/edited.jpg', 'sea');
+    disk.write('A/lonely.jpg', 'mountain');
+    disk.write('A/gone.jpg', 'river');
+    const big = disk.write('A/big.jpg', 'x'.repeat(5000));
+    for (const name of ['keep', 'edited', 'gone'])
+      disk.write(`B/${name} copy.jpg`, readFileSync(disk.path(`A/${name}.jpg`)));
+    disk.write('B/big copy.jpg', 'x'.repeat(5000));
+    await twoFolders();
+    await compareAll();
+    const indexOf = async (group: ResultGroup, name: string) =>
+      (await sideRows('a', group)).find((row) => row.path.endsWith(`\\${name}`))?.index ?? -1;
+    const keep = await indexOf('identical', 'keep.jpg');
+    const all = [
+      keep,
+      await indexOf('identical', 'edited.jpg'),
+      await indexOf('not-found', 'lonely.jpg'),
+      await indexOf('identical', 'gone.jpg'),
+      await indexOf('identical', 'big.jpg'),
+    ];
+    // After the comparison: one is edited, one's copy is removed, one is freed to the cloud.
+    utimesSync(edited, new Date(), new Date(Date.now() + 60_000));
+    rmSync(disk.path('B/gone copy.jpg'));
+    execFileSync('fsutil', ['sparse', 'setflag', big]);
+    execFileSync('fsutil', ['sparse', 'setrange', big, '0', '5000']);
+
+    const plan = await service.trashPlan(all);
+    expect(plan.files.map((file) => file.path)).toEqual([disk.path('A\\keep.jpg')]);
+    expect(plan.refused.map(({ path, reason }) => [path.replace(/.*\\/, ''), reason])).toEqual([
+      ['edited.jpg', 'changed'],
+      ['lonely.jpg', 'not-identical'],
+      ['gone.jpg', 'copy-gone'],
+      ['big.jpg', 'cloud-only'],
+    ]);
+    expect(plan.copyDrives).toEqual([`Backup (${disk.root.slice(0, 2)})`]);
+
+    // A USB stick has no Recycle Bin, so deleting there would be permanent.
+    drives = drives.map((drive) => ({ ...drive, removable: true }));
+    expect((await service.trashPlan([keep])).refused).toMatchObject([{ reason: 'no-recycle-bin' }]);
+    drives = drives.map((drive) => ({ ...drive, removable: false }));
+
+    // Only a file that is really gone leaves the results.
+    expect(await service.forgetDeleted([keep])).toBe(0);
+    rmSync(disk.path('A/keep.jpg'));
+    expect(await service.forgetDeleted([keep])).toBe(1);
+    expect(await names('a', 'identical')).toEqual(['A\\big.jpg', 'A\\edited.jpg', 'A\\gone.jpg']);
+  });
+
   it('BR-SCAN-03: makes pictures only of files that are on the disk', async () => {
     disk.write('A/photo.jpg', 'beach');
     const cloud = disk.write('A/cloud.jpg', '');

@@ -18,7 +18,7 @@ import {
   type State,
   type Summary,
 } from '../shared/api';
-import { VIEWS, type ViewMode } from './browse';
+import { type Picking, VIEWS, type ViewMode } from './browse';
 import { ContextMenu, type MenuItem } from './ContextMenu';
 import { DetailsTable } from './DetailsTable';
 import { FileDetails } from './FileDetails';
@@ -247,6 +247,8 @@ function Comparison({ summary, state, run }: { summary: Summary; state: State; r
     localStorage.setItem(SORT_KEY, next);
   };
   // The years to filter by, and the totals of what is shown.
+  // Identical files of two places chosen for the Recycle Bin, with their sizes (BR-SAFE-04).
+  const [picked, setPicked] = useState<ReadonlyMap<number, number>>(new Map());
   const [shown, setShown] = useState<{ total: number; bytes: number; years: number[] } | null>(
     null,
   );
@@ -328,6 +330,7 @@ function Comparison({ summary, state, run }: { summary: Summary; state: State; r
   // queryKey stands for the query, which is a new object each time.
   useEffect(() => {
     let current = true;
+    setPicked(new Map());
     window.filetwin
       .getRows({ ...query, offset: 0, limit: 1 })
       .then(({ total, bytes, years }) => current && setShown({ total, bytes, years }));
@@ -343,6 +346,35 @@ function Comparison({ summary, state, run }: { summary: Summary; state: State; r
   const browse = text().common.browse;
   const descending = DESCENDING_FIRST[sort] !== reversed;
   const select = (index: number | null) => setSelected(index);
+  const choose = t.selection;
+  const picking: Picking | undefined =
+    folders && group === 'identical'
+      ? {
+          has: (index) => picked.has(index),
+          change: (rows, on) =>
+            setPicked((current) => {
+              const next = new Map(current);
+              for (const row of rows) {
+                if (on) next.set(row.index, row.size);
+                else next.delete(row.index);
+              }
+              return next;
+            }),
+        }
+      : undefined;
+  const pickedBytes = [...picked.values()].reduce((total, size) => total + size, 0);
+  // Windows asks first, and only checked files go (BR-SAFE-04 to BR-SAFE-06).
+  const toRecycleBin = () =>
+    run(async () => {
+      const done = await window.filetwin.trashFiles([...picked.keys()]);
+      if (!done) return;
+      setPicked(new Map());
+      toast(
+        [done.moved > 0 && choose.moved(done.moved), done.failed > 0 && choose.failed(done.failed)]
+          .filter(Boolean)
+          .join(' '),
+      );
+    });
   return (
     <>
       {summary.directions.length > 1 && (
@@ -467,6 +499,17 @@ function Comparison({ summary, state, run }: { summary: Summary; state: State; r
               {browse.shown(shown.total, shown.bytes)}
             </span>
           )}
+          {picking && picked.size > 0 && (
+            <span className="picked">
+              <strong aria-live="polite">{choose.selected(picked.size, pickedBytes)}</strong>
+              <button type="button" onClick={toRecycleBin}>
+                {choose.move}
+              </button>
+              <button type="button" className="secondary" onClick={() => setPicked(new Map())}>
+                {choose.clear}
+              </button>
+            </span>
+          )}
           <span className="spacer" />
           {!folders && (
             <button type="button" className="secondary" onClick={exportAs('phone')}>
@@ -484,6 +527,7 @@ function Comparison({ summary, state, run }: { summary: Summary; state: State; r
               query={query}
               selected={selected}
               onSelect={select}
+              picking={picking}
               onMenu={(row, x, y) => setMenu({ row, x, y })}
             />
           )}
@@ -493,6 +537,7 @@ function Comparison({ summary, state, run }: { summary: Summary; state: State; r
               query={query}
               selected={selected}
               onSelect={select}
+              picking={picking}
               onMenu={(row, x, y) => setMenu({ row, x, y })}
               onSort={(column) => (column === sort ? setReversed(!reversed) : sortBy(column))}
             />
@@ -504,6 +549,7 @@ function Comparison({ summary, state, run }: { summary: Summary; state: State; r
               revision={summary.revision}
               selected={selected}
               onSelect={select}
+              picking={picking}
               onMenu={(row, x, y) => setMenu({ row, x, y })}
             />
           )}

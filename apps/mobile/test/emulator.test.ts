@@ -17,6 +17,7 @@ import {
   APP,
   adb,
   adbBytes,
+  longPress,
   pixel,
   requireEmulator,
   screen,
@@ -455,6 +456,9 @@ describe('results from the computer', () => {
     const shots = process.env.SCREENSHOTS ?? local;
     writeFileSync(join(shots, 'trash.png'), adbBytes(['exec-out', 'screencap', '-p']));
     await tap('plain.jpg');
+    await waitFor(/^1 selected, /);
+    await tap('Restore');
+    // FileTwin's question, in capitals on Android's dialog.
     await tap(/^restore$/i);
     await tap(/^allow$/i);
     await waitFor('Restored.');
@@ -463,8 +467,53 @@ describe('results from the computer', () => {
     await waitFor('Identical: 3 files');
   });
 
+  it('BR-SAFE-04: chooses several identical photos, and deletes one for ever after asking twice', async () => {
+    await longPress(/^plain\.jpg$/);
+    await waitFor(/^1 selected, /);
+    await tap(/^located\.jpg$/);
+    await waitFor(/^2 selected, /);
+    // Other groups can't be chosen.
+    await tap(/^Not found: /);
+    await longPress(/^same-time\.jpg$/);
+    await sleep(500);
+    expect(screen().some((node) => /selected, /.test(node.text))).toBe(false);
+    if (screen().some((node) => node.text === 'Drag down to close')) await tap('Close');
+
+    await tap(/^Identical: /);
+    await longPress(/^plain\.jpg$/);
+    await tap(/^located\.jpg$/);
+    await tap('Move to trash');
+    await waitFor(/^2 files \(\d[\d.,]* (B|KB)\) go to Android's trash/);
+    await tap(/^move$/i);
+    await tap(/^allow$/i);
+    await waitFor('2 files moved to the trash.');
+    await waitFor('Identical: 1 file');
+
+    await tap('Trash');
+    await tap('located.jpg');
+    await tap('Restore');
+    await tap(/^restore$/i);
+    await tap(/^allow$/i);
+    await waitFor('Restored.');
+    await tap('plain.jpg');
+    await tap('Delete for ever');
+    await waitFor(/^1 file \(842 B\) will be deleted for ever\. This cannot be undone\.$/);
+    await tap(/^cancel$/i);
+    await waitFor('plain.jpg');
+    await tap('Delete for ever');
+    await tap(/^delete for ever$/i);
+    // Then Android asks.
+    await tap(/^allow$/i);
+    await waitFor('1 file deleted for ever.');
+    expect(screen().some((node) => node.text === 'plain.jpg')).toBe(false);
+    expect(shell(`ls -a ${FOLDER}`)).not.toMatch(/plain\.jpg/);
+    await tap('Back');
+    await waitFor('Identical: 2 files');
+  });
+
   it('leaves out a file that was removed, and marks one that was edited', async () => {
-    shell(`rm ${FOLDER}/plain.jpg`);
+    // Deleted for ever by the test before.
+    shell(`rm -f ${FOLDER}/plain.jpg`);
     put('located.jpg', photo('edited after the comparison'));
     refreshMediaStore();
     shell('input keyevent KEYCODE_HOME');

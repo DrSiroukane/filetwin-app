@@ -12,6 +12,8 @@ export type Command =
   | { type: 'setLanguage'; language: Language }
   | { type: 'locate'; index: number; copy: number | null }
   | { type: 'thumbnailPath'; index: number }
+  | { type: 'trashPlan'; indexes: number[] }
+  | { type: 'forgetDeleted'; indexes: number[] }
   | { type: 'exportResults'; kind: 'phone' | 'csv'; path: string; locale: string };
 
 export interface CommandMessage {

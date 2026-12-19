@@ -2,7 +2,15 @@ import { DESCENDING_FIRST, type SortKey } from '@filetwin/core';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useEffect, useRef } from 'react';
 import type { Row } from '../shared/api';
-import { listKeys, PAGE, type Query, splitPath, usePagedRows } from './browse';
+import {
+  listKeys,
+  PAGE,
+  type Picking,
+  type Query,
+  splitPath,
+  usePagedRows,
+  usePickClick,
+} from './browse';
 import { format, text } from './i18n';
 import { formatBytes } from './text';
 
@@ -16,13 +24,21 @@ interface DetailsTableProps {
   onMenu: (row: Row, x: number, y: number) => void;
   /** A column heading was clicked: sort by it, or the other way if it already is. */
   onSort: (sort: SortKey) => void;
+  picking?: Picking | undefined;
 }
 
 /**
  * A table of many files at once, as in Windows Explorer's details view. Only the visible rows are
  * made. Mounted again for each query.
  */
-export function DetailsTable({ query, selected, onSelect, onMenu, onSort }: DetailsTableProps) {
+export function DetailsTable({
+  query,
+  selected,
+  onSelect,
+  onMenu,
+  onSort,
+  picking,
+}: DetailsTableProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const { total, rows, load } = usePagedRows(query);
   const virtual = useVirtualizer({
@@ -38,6 +54,7 @@ export function DetailsTable({ query, selected, onSelect, onMenu, onSort }: Deta
     for (let page = first; page <= last; page++) load(page);
   }, [first, last, load]);
   const keys = listKeys({ rows, total, selected, virtual, scroller, onSelect, onMenu });
+  const pick = usePickClick(picking, (position) => rows.get(position));
 
   const all = text();
   const t = all.desktop.results;
@@ -54,6 +71,7 @@ export function DetailsTable({ query, selected, onSelect, onMenu, onSort }: Deta
       <table aria-rowcount={(total ?? 0) + 1}>
         <thead>
           <tr>
+            {picking && <th className="column-pick" />}
             {COLUMNS.map((column) => {
               const sorted = query.sort === column;
               return (
@@ -86,18 +104,39 @@ export function DetailsTable({ query, selected, onSelect, onMenu, onSort }: Deta
                 aria-rowindex={item.index + 2}
                 aria-selected={row.index === selected}
                 style={{ height: ROW_HEIGHT }}
-                onClick={() => onSelect(row.index)}
+                onClick={(event) =>
+                  picking && event.ctrlKey ? pick(row, item.index, false) : onSelect(row.index)
+                }
                 onContextMenu={(event) => {
                   event.preventDefault();
                   onMenu(row, event.clientX, event.clientY);
                 }}
               >
+                {picking && (
+                  <td className="column-pick">
+                    <input
+                      type="checkbox"
+                      aria-label={t.selection.check(row.path)}
+                      checked={picking.has(row.index)}
+                      onChange={() => {}}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        pick(row, item.index, event.shiftKey);
+                      }}
+                    />
+                  </td>
+                )}
                 <td className="column-name">
                   <button
                     type="button"
                     data-position={item.index}
                     aria-pressed={row.index === selected}
-                    onClick={() => onSelect(row.index)}
+                    onClick={(event) => {
+                      if (picking && event.ctrlKey) {
+                        event.stopPropagation();
+                        pick(row, item.index, false);
+                      }
+                    }}
                   >
                     <bdi dir="ltr">{name}</bdi>
                   </button>

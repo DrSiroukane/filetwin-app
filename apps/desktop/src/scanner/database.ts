@@ -423,6 +423,11 @@ export class Database {
     return rows.map(toStoredFile);
   }
 
+  /** Forgets a file the user deleted. */
+  removeFile(driveId: string, path: string) {
+    this.db.prepare('DELETE FROM file WHERE drive_id = ? AND path = ?').run(driveId, path);
+  }
+
   saveHash({ driveId, path }: StoredFile, hash: string) {
     this.db
       .prepare('UPDATE file SET hash = ?, unread = NULL WHERE drive_id = ? AND path = ?')

@@ -90,3 +90,35 @@ export function splitPath(path: string) {
   const last = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
   return { folder: path.slice(0, Math.max(last, 0)), name: path.slice(last + 1) };
 }
+
+/** Identical files chosen to go to the Recycle Bin (BR-SAFE-04). Undefined where none can be. */
+export interface Picking {
+  has(index: number): boolean;
+  /** Chooses the rows, or with false leaves them out. */
+  change(rows: Row[], on: boolean): void;
+}
+
+/**
+ * A check box was clicked, or a file Ctrl+clicked. With Shift, every file between it and the last
+ * one clicked goes the same way, as in Windows Explorer.
+ */
+export function usePickClick(
+  picking: Picking | undefined,
+  rowAt: (position: number) => Row | undefined,
+) {
+  const last = useRef<number | null>(null);
+  return (row: Row, position: number, shift: boolean) => {
+    if (!picking) return;
+    const on = !picking.has(row.index);
+    const rows: Row[] = [];
+    if (shift && last.current !== null) {
+      const [from, to] = [Math.min(last.current, position), Math.max(last.current, position)];
+      for (let at = from; at <= to; at++) {
+        const found = rowAt(at);
+        if (found) rows.push(found);
+      }
+    } else rows.push(row);
+    last.current = position;
+    picking.change(rows, on);
+  };
+}

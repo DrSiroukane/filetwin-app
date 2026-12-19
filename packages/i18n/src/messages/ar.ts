@@ -143,7 +143,8 @@ export const ar = (f: Format): Messages => {
         compareAgain: 'قارن من جديد',
         readAgain: 'قارن مع إعادة قراءة كل الملفات',
         readAgainHint: 'عادةً لا تُعاد قراءة الملفات التي تبدو دون تغيير.',
-        promise: 'لا يغيّر FileTwin ملفاتك ولا يحذفها أبدًا.',
+        promise:
+          'لا يغيّر FileTwin ملفاتك أبدًا. لا يحذف إلا ما تختاره، إلى سلة المحذوفات، بعد أن يسألك.',
         settings: 'الإعدادات',
       },
       results: {
@@ -195,6 +196,14 @@ export const ar = (f: Format): Messages => {
         savedForPhone: (path: string) =>
           `حُفظ باسم ${ltr(path)}. انسخه إلى هاتفك وافتحه في FileTwin هناك.`,
         showInFolder: 'إظهار في المجلد',
+        selection: {
+          check: (name: string) => `تحديد ${name}`,
+          selected: (count: number, bytes: number) => `تم تحديد ${files(count)}، ${f.bytes(bytes)}`,
+          move: 'نقل إلى سلة المحذوفات',
+          clear: 'إلغاء التحديد',
+          moved: (count: number) => `تم نقل ${files(count)} إلى سلة المحذوفات.`,
+          failed: (count: number) => `تعذّر نقل ${files(count)}، فبقيت في مكانها.`,
+        },
         columns: {
           name: 'الاسم',
           folder: 'المجلد',
@@ -320,6 +329,25 @@ export const ar = (f: Format): Messages => {
         scannerStopped: 'توقف البحث بشكل غير متوقع. يُرجى المحاولة مرة أخرى.',
       },
       dialogs: {
+        trash: {
+          message: (count: number, bytes: number) =>
+            `نقل ${files(count)} (${f.bytes(bytes)}) إلى سلة المحذوفات؟`,
+          seen: (drives: string, date: string) =>
+            `تحقق FileTwin الآن من أن نسخة مطابقة لكل منها ما زالت في ${drives}. قورنت في ${date}.`,
+          restore: 'يمكنك استعادتها من سلة المحذوفات في ويندوز.',
+          refused: (count: number) => `تبقى في مكانها (${files(count)}):`,
+          reasons: {
+            'not-identical': 'لا توجد نسخة مطابقة',
+            'not-connected': 'قرصه غير متصل',
+            'no-recycle-bin': 'على قرص بلا سلة محذوفات، حيث يكون الحذف نهائيًا',
+            'cloud-only': 'في السحابة فقط',
+            changed: 'تغيّر منذ المقارنة',
+            'copy-gone': 'لم تعد نسخته هناك كما كانت',
+          },
+          more: (count: number) => `و${f.count(count)} غيرها`,
+          button: 'نقل إلى سلة المحذوفات',
+          none: 'لا يمكن نقل أي من هذه الملفات إلى سلة المحذوفات.',
+        },
         clearing: {
           hashes: {
             message: 'نسيان الملفات التي قرأها FileTwin؟',
@@ -393,7 +421,7 @@ export const ar = (f: Format): Messages => {
           version: (version: string) => `الإصدار ${ltr(version)}`,
           text: 'يجد FileTwin أيّ ملفاتك لها نسخة بالفعل: ملفات الهاتف على هذا الحاسوب، أو ملفات مجلد في مجلد آخر.',
           promises: [
-            'يكتفي بالإبلاغ. لا يغيّر أي ملف ولا ينقله ولا يحذفه أبدًا.',
+            'لا يغيّر أي ملف ولا ينقله أبدًا. لا يحذف إلا الملفات المطابقة التي تختارها، إلى سلة المحذوفات، بعد أن يسألك.',
             'يعمل دون إنترنت. لا يغادر أي شيء يجده هذا الحاسوب من تلقاء نفسه.',
             'يقرأ كل ملف مرة واحدة، ويتذكره إلى أن يتغير.',
           ],
@@ -440,7 +468,8 @@ export const ar = (f: Format): Messages => {
         why: 'يسردها FileTwin ويحسب بصمة لكل منها، ليعرف حاسوبك أيّها لديه بالفعل.',
         locations:
           'ويطلب أيضًا المواقع المحفوظة فيها، وإلا أخفى Android ذلك الجزء من كل ملف، فتصبح البصمة خاطئة. لا تُوضع المواقع أبدًا في أي تقرير.',
-        never: 'لا يغيّر ملفاتك ولا يحذفها أبدًا، ولا يغادر أي شيء هاتفك من تلقاء نفسه.',
+        never:
+          'لا يغيّر ملفاتك أبدًا. لا يحذف إلا ما تختاره، إلى سلة المحذوفات، بعد أن يسألك. ولا يغادر أي شيء هاتفك من تلقاء نفسه.',
         choose: 'اختيار الوصول',
         locationTitle: 'موقع الصور معطّل',
         locationWhy:
@@ -564,7 +593,7 @@ export const ar = (f: Format): Messages => {
       trash: {
         title: 'سلة المحذوفات',
         intro:
-          'الصور والفيديوهات في سلة محذوفات أندرويد. المس أحدها لاستعادته. يحذفها أندرويد نهائيًا عند انتهاء مدتها.',
+          'الصور والفيديوهات في سلة محذوفات أندرويد. حدّدها لاستعادتها أو حذفها نهائيًا. يحذفها أندرويد نهائيًا عند انتهاء مدتها.',
         empty: 'سلة المحذوفات فارغة.',
         daysLeft: (days: number) =>
           days < 1
@@ -591,6 +620,24 @@ export const ar = (f: Format): Messages => {
         restoreMessage: (name: string) => `يعود ${name} إلى مجلده وإلى المعرض.`,
         restore: 'استعادة',
         restored: 'تمت الاستعادة.',
+        selected: (count: number, bytes: number) => `تم تحديد ${files(count)}، ${f.bytes(bytes)}`,
+        selectAll: 'تحديد الكل',
+        endSelection: 'إنهاء التحديد',
+        moveManyMessage: (count: number, bytes: number) =>
+          `ينتقل ${files(count)} (${f.bytes(bytes)}) إلى سلة محذوفات أندرويد. يمكنك استعادتها منها خلال 30 يومًا.`,
+        seenMany: (drives: string, date: string) =>
+          `كانت نسخها المطابقة على ${drives}. شوهدت أقدمها في ${date}.`,
+        movedMany: (count: number) => `تم نقل ${files(count)} إلى سلة المحذوفات.`,
+        leftOut: (count: number, names: string) =>
+          `تغيّرت منذ الفحص فلم تُنقل (${files(count)}): ${names}`,
+        restoreManyTitle: (count: number) => `استعادة ${files(count)}؟`,
+        restoreManyMessage: 'تعود إلى مجلداتها وإلى المعرض.',
+        restoredMany: (count: number) => `تمت استعادة ${files(count)}.`,
+        deleteTitle: 'الحذف نهائيًا؟',
+        deleteMessage: (count: number, bytes: number) =>
+          `سيُحذف ${files(count)} (${f.bytes(bytes)}) نهائيًا. لا يمكن التراجع عن ذلك.`,
+        deleteButton: 'حذف نهائي',
+        deleted: (count: number) => `تم حذف ${files(count)} نهائيًا.`,
       },
       overview: {
         title: 'ما يشغل المساحة',
@@ -671,7 +718,7 @@ export const ar = (f: Format): Messages => {
         about: {
           title: 'حول FileTwin',
           version: 'الإصدار',
-          text: 'يجد FileTwin أيّ صورك وفيديوهاتك موجودة بالفعل على حاسوبك. يكتفي بالإبلاغ: لا يغيّر أي ملف ولا ينقله ولا يحذفه أبدًا.',
+          text: 'يجد FileTwin أيّ صورك وفيديوهاتك موجودة بالفعل على حاسوبك. لا يغيّر أي ملف ولا ينقله أبدًا، ولا يحذف إلا الملفات المطابقة التي تختارها، إلى سلة المحذوفات، بعد أن يسألك.',
           offline:
             'ليس لديه وصول إلى الإنترنت. لا يغادر التقرير أو ملف النتائج الهاتف إلا عندما تحفظه أو تشاركه.',
         },

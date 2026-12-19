@@ -1,7 +1,7 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useEffect, useRef } from 'react';
 import type { Row } from '../shared/api';
-import { listKeys, PAGE, type Query, usePagedRows } from './browse';
+import { listKeys, PAGE, type Picking, type Query, usePagedRows, usePickClick } from './browse';
 import { text } from './i18n';
 import { Path } from './Path';
 import { formatBytes } from './text';
@@ -14,10 +14,11 @@ interface FileListProps {
   onSelect: (index: number) => void;
   /** Right-click, the menu key or Shift+F10 on a row. */
   onMenu: (row: Row, x: number, y: number) => void;
+  picking?: Picking | undefined;
 }
 
 /** Shows any number of files by loading only the visible pages. Mounted again for each query. */
-export function FileList({ query, selected, onSelect, onMenu }: FileListProps) {
+export function FileList({ query, selected, onSelect, onMenu, picking }: FileListProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const { total, rows, load } = usePagedRows(query);
   const virtual = useVirtualizer({
@@ -33,6 +34,7 @@ export function FileList({ query, selected, onSelect, onMenu }: FileListProps) {
     for (let page = first; page <= last; page++) load(page);
   }, [first, last, load]);
   const keys = listKeys({ rows, total, selected, virtual, scroller, onSelect, onMenu });
+  const pick = usePickClick(picking, (position) => rows.get(position));
   const { search } = query;
 
   if (total === 0) {
@@ -50,13 +52,25 @@ export function FileList({ query, selected, onSelect, onMenu }: FileListProps) {
               key={item.key}
               style={{ height: ROW_HEIGHT, transform: `translateY(${item.start}px)` }}
             >
+              {row && picking && (
+                <input
+                  type="checkbox"
+                  className="pick"
+                  aria-label={text().desktop.results.selection.check(row.path)}
+                  checked={picking.has(row.index)}
+                  onChange={() => {}}
+                  onClick={(event) => pick(row, item.index, event.shiftKey)}
+                />
+              )}
               {row && (
                 <button
                   type="button"
                   className="row"
                   aria-pressed={row.index === selected}
                   data-position={item.index}
-                  onClick={() => onSelect(row.index)}
+                  onClick={(event) =>
+                    picking && event.ctrlKey ? pick(row, item.index, false) : onSelect(row.index)
+                  }
                   onContextMenu={(event) => {
                     event.preventDefault();
                     onMenu(row, event.clientX, event.clientY);

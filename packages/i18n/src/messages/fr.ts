@@ -113,7 +113,8 @@ export const fr = (f: Format): Messages => {
         compareAgain: 'Comparer à nouveau',
         readAgain: 'Comparer en relisant tous les fichiers',
         readAgainHint: 'Normalement, les fichiers qui semblent inchangés ne sont pas relus.',
-        promise: 'FileTwin ne modifie ni ne supprime jamais vos fichiers.',
+        promise:
+          'FileTwin ne modifie jamais vos fichiers. Il ne supprime que ce que vous choisissez, dans la Corbeille, après vous avoir demandé.',
         settings: 'Paramètres',
       },
       results: {
@@ -172,6 +173,22 @@ export const fr = (f: Format): Messages => {
         savedForPhone: (path: string) =>
           `Enregistré sous ${ltr(path)}. Copiez-le sur votre téléphone et ouvrez-le dans FileTwin.`,
         showInFolder: 'Afficher dans le dossier',
+        selection: {
+          check: (name: string) => `Sélectionner ${name}`,
+          selected: (count: number, bytes: number) =>
+            f.plural(count, {
+              one: `${f.count(count)} sélectionné, ${f.bytes(bytes)}`,
+              other: `${f.count(count)} sélectionnés, ${f.bytes(bytes)}`,
+            }),
+          move: 'Mettre dans la Corbeille',
+          clear: 'Effacer la sélection',
+          moved: (count: number) => `${files(count)} mis dans la Corbeille.`,
+          failed: (count: number) =>
+            f.plural(count, {
+              one: `${files(count)} n'a pas pu être déplacé, et est resté à sa place.`,
+              other: `${files(count)} n'ont pas pu être déplacés, et sont restés à leur place.`,
+            }),
+        },
         columns: {
           name: 'Nom',
           folder: 'Dossier',
@@ -307,6 +324,29 @@ export const fr = (f: Format): Messages => {
         scannerStopped: "La recherche s'est arrêtée de façon inattendue. Veuillez réessayer.",
       },
       dialogs: {
+        trash: {
+          message: (count: number, bytes: number) =>
+            `Mettre ${files(count)} (${f.bytes(bytes)}) dans la Corbeille ?`,
+          seen: (drives: string, date: string) =>
+            `FileTwin vient de vérifier qu'une copie identique de chacun est toujours dans ${drives}. Ils ont été comparés le ${date}.`,
+          restore: 'Vous pouvez les restaurer depuis la Corbeille de Windows.',
+          refused: (count: number) =>
+            f.plural(count, {
+              one: `${files(count)} reste à sa place :`,
+              other: `${files(count)} restent à leur place :`,
+            }),
+          reasons: {
+            'not-identical': 'aucune copie identique',
+            'not-connected': "son disque n'est pas connecté",
+            'no-recycle-bin': 'sur un disque sans Corbeille, où la suppression est définitive',
+            'cloud-only': 'seulement dans le cloud',
+            changed: 'modifié depuis la comparaison',
+            'copy-gone': "sa copie n'y est plus telle qu'elle était",
+          },
+          more: (count: number) => `et ${f.count(count)} autres`,
+          button: 'Mettre dans la Corbeille',
+          none: 'Aucun de ces fichiers ne peut aller dans la Corbeille.',
+        },
         clearing: {
           hashes: {
             message: 'Oublier les fichiers lus par FileTwin ?',
@@ -381,7 +421,7 @@ export const fr = (f: Format): Messages => {
           version: (version: string) => `Version ${version}`,
           text: "FileTwin trouve lesquels de vos fichiers ont déjà une copie : les fichiers d'un téléphone sur cet ordinateur, ou les fichiers d'un dossier dans un autre.",
           promises: [
-            'Il ne fait que constater. Il ne modifie, ne déplace et ne supprime jamais aucun fichier.',
+            'Il ne modifie et ne déplace jamais aucun fichier. Il ne supprime que les fichiers identiques que vous choisissez, dans la Corbeille, après vous avoir demandé.',
             "Il fonctionne sans internet. Rien de ce qu'il trouve ne quitte cet ordinateur de lui-même.",
             "Il lit chaque fichier une fois, et s'en souvient jusqu'à ce que le fichier change.",
           ],
@@ -431,7 +471,7 @@ export const fr = (f: Format): Messages => {
         locations:
           'Il demande aussi les lieux enregistrés dans ces fichiers. Sinon, Android masque cette partie de chaque fichier, ce qui fausse l’empreinte. Les lieux ne sont jamais mis dans un rapport.',
         never:
-          'Il ne modifie ni ne supprime jamais vos fichiers, et rien ne quitte votre téléphone de lui-même.',
+          'Il ne modifie jamais vos fichiers. Il ne supprime que ceux que vous choisissez, dans la corbeille, après vous avoir demandé. Rien ne quitte votre téléphone de lui-même.',
         choose: 'Choisir l’accès',
         locationTitle: 'La localisation des photos est désactivée',
         locationWhy:
@@ -570,7 +610,7 @@ export const fr = (f: Format): Messages => {
       trash: {
         title: 'Corbeille',
         intro:
-          "Photos et vidéos dans la corbeille d'Android. Touchez-en une pour la restaurer. Android les supprime définitivement à la fin du délai.",
+          "Photos et vidéos dans la corbeille d'Android. Sélectionnez-les pour les restaurer ou les supprimer définitivement. Android les supprime définitivement à la fin du délai.",
         empty: 'La corbeille est vide.',
         daysLeft: (days: number) =>
           days < 1
@@ -593,6 +633,42 @@ export const fr = (f: Format): Messages => {
         restoreMessage: (name: string) => `${name} retourne dans son dossier et dans la galerie.`,
         restore: 'Restaurer',
         restored: 'Restauré.',
+        selected: (count: number, bytes: number) =>
+          f.plural(count, {
+            one: `${f.count(count)} sélectionné, ${f.bytes(bytes)}`,
+            other: `${f.count(count)} sélectionnés, ${f.bytes(bytes)}`,
+          }),
+        selectAll: 'Tout sélectionner',
+        endSelection: 'Arrêter la sélection',
+        moveManyMessage: (count: number, bytes: number) =>
+          `${files(count)} (${f.bytes(bytes)}) vont dans la corbeille d'Android. Vous pouvez les y restaurer pendant 30 jours.`,
+        seenMany: (drives: string, date: string) =>
+          `Leurs copies identiques étaient sur ${drives}. La plus ancienne a été vue le ${date}.`,
+        movedMany: (count: number) => `${files(count)} mis à la corbeille.`,
+        leftOut: (count: number, names: string) =>
+          f.plural(count, {
+            one: `${files(count)} a changé depuis l'analyse et reste : ${names}`,
+            other: `${files(count)} ont changé depuis l'analyse et restent : ${names}`,
+          }),
+        restoreManyTitle: (count: number) => `Restaurer ${files(count)} ?`,
+        restoreManyMessage: 'Ils retournent dans leurs dossiers et dans la galerie.',
+        restoredMany: (count: number) =>
+          f.plural(count, {
+            one: `${files(count)} restauré.`,
+            other: `${files(count)} restaurés.`,
+          }),
+        deleteTitle: 'Supprimer définitivement ?',
+        deleteMessage: (count: number, bytes: number) =>
+          f.plural(count, {
+            one: `${files(count)} (${f.bytes(bytes)}) sera supprimé définitivement. Impossible d'annuler.`,
+            other: `${files(count)} (${f.bytes(bytes)}) seront supprimés définitivement. Impossible d'annuler.`,
+          }),
+        deleteButton: 'Supprimer définitivement',
+        deleted: (count: number) =>
+          f.plural(count, {
+            one: `${files(count)} supprimé définitivement.`,
+            other: `${files(count)} supprimés définitivement.`,
+          }),
       },
       overview: {
         title: 'Ce qui prend de la place',
@@ -671,7 +747,7 @@ export const fr = (f: Format): Messages => {
         about: {
           title: 'À propos de FileTwin',
           version: 'Version',
-          text: 'FileTwin trouve lesquelles de vos photos et vidéos sont déjà sur votre ordinateur. Il ne fait que constater : il ne modifie, ne déplace et ne supprime jamais aucun fichier.',
+          text: 'FileTwin trouve lesquelles de vos photos et vidéos sont déjà sur votre ordinateur. Il ne modifie et ne déplace jamais aucun fichier, et ne supprime que les fichiers identiques que vous choisissez, dans la corbeille, après vous avoir demandé.',
           offline:
             'Il n’a pas accès à internet. Un rapport ou un fichier de résultats ne quitte le téléphone que lorsque vous l’enregistrez ou le partagez.',
         },

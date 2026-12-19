@@ -38,12 +38,22 @@ import {
   type State,
   type Storage,
   type Thumbnailable,
+  type TrashPlan,
+  type TrashRefusal,
 } from '../shared/api';
 import { driveName, explain } from '../shared/reasons';
 import { separatorFor, toCsv } from './csv';
 import { Database, type Folder, type StoredFile } from './database';
 import type { Drive, ListDrives } from './drives';
-import { hashFile, isCloudOnly, type ListedFile, listFiles, reasonFor, Stopped } from './files';
+import {
+  hashFile,
+  isCloudOnly,
+  type ListedFile,
+  listFiles,
+  reasonFor,
+  Stopped,
+  stateOf,
+} from './files';
 import { MEDIA_EXTENSIONS, readMediaDetails } from './media-details';
 import { type LoadedReport, loadReport } from './report';
 
@@ -907,6 +917,88 @@ export class Service {
     if (!drive) return null;
     const path = drive.letter + source.stored;
     return (await isCloudOnly(path)) ? { cloudOnly: true } : { path };
+  }
+
+  /**
+   * Which of these files of two places may go to the Recycle Bin, checked just now: identical,
+   * unchanged since the comparison, on a drive with a Recycle Bin, on the disk rather than only in
+   * the cloud, and with an identical copy still there (BR-SAFE-04, BR-SAFE-05).
+   */
+  async trashPlan(indexes: readonly number[]): Promise<TrashPlan> {
+    const drives = await this.drives();
+    const plan: TrashPlan = {
+      files: [],
+      refused: [],
+      copyDrives: [],
+      oldestSeenAt: null,
+      comparedAt: this.comparedAt,
+    };
+    const copyDrives = new Set<string>();
+    for (const index of new Set(indexes)) {
+      const found = this.matchAt(index);
+      const source = found?.source;
+      const refuse = (reason: TrashRefusal) =>
+        plan.refused.push({ path: source?.path ?? '', reason });
+      if (this.mode !== 'folders' || !found || !source || found.match.result !== 'identical') {
+        refuse('not-identical');
+        continue;
+      }
+      const drive = drives.get(source.volume);
+      if (!drive) {
+        refuse('not-connected');
+        continue;
+      }
+      if (drive.removable) {
+        refuse('no-recycle-bin');
+        continue;
+      }
+      const path = drive.letter + source.stored;
+      const now = await stateOf(path);
+      if (now?.cloudOnly) {
+        refuse('cloud-only');
+        continue;
+      }
+      if (!now || now.size !== source.size || now.modified !== source.modified) {
+        refuse('changed');
+        continue;
+      }
+      let copy: Copy | undefined;
+      for (const candidate of found.match.copies) {
+        const where = drives.get(candidate.volume);
+        const there = where && (await stateOf(where.letter + candidate.stored));
+        if (there && there.size === candidate.size && there.modified === candidate.modified) {
+          copy = candidate;
+          break;
+        }
+      }
+      if (!copy) {
+        refuse('copy-gone');
+        continue;
+      }
+      copyDrives.add(copy.driveIn(this.t));
+      if (plan.oldestSeenAt === null || copy.seenAt < plan.oldestSeenAt) {
+        plan.oldestSeenAt = copy.seenAt;
+      }
+      plan.files.push({ index, path, size: source.size });
+    }
+    plan.copyDrives = [...copyDrives];
+    return plan;
+  }
+
+  /** Forgets the files that the user moved to the Recycle Bin, and shows the results without them. */
+  async forgetDeleted(indexes: readonly number[]) {
+    let forgotten = 0;
+    for (const index of indexes) {
+      const source = this.matchAt(index)?.source;
+      if (!source) continue;
+      const drive = (await this.drives()).get(source.volume);
+      // Only a file that is really gone.
+      if (!drive || (await stateOf(drive.letter + source.stored))) continue;
+      this.database.removeFile(source.volume, source.stored);
+      forgotten++;
+    }
+    if (forgotten > 0) this.compareNow();
+    return forgotten;
   }
 
   async exportResults(kind: 'phone' | 'csv', path: string, locale: string) {

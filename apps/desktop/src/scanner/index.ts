@@ -35,6 +35,10 @@ function run(command: Command): Promise<unknown> {
       return service.locate(command.index, command.copy);
     case 'thumbnailPath':
       return service.thumbnailPath(command.index);
+    case 'trashPlan':
+      return service.trashPlan(command.indexes);
+    case 'forgetDeleted':
+      return service.forgetDeleted(command.indexes);
     case 'exportResults':
       return service.exportResults(command.kind, command.path, command.locale);
     default:

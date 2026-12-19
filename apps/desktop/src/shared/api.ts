@@ -190,6 +190,20 @@ export interface FolderContents {
 /** A file to make a picture of, or why not. Null if its drive is not connected. */
 export type Thumbnailable = { path: string } | { cloudOnly: true } | null;
 
+/** Why a chosen file can't go to the Recycle Bin (BR-SAFE-04, BR-SAFE-05). */
+export type TrashRefusal =
+  'not-identical' | 'not-connected' | 'no-recycle-bin' | 'cloud-only' | 'changed' | 'copy-gone';
+
+/** What may go to the Recycle Bin, checked just now, and what stays. */
+export interface TrashPlan {
+  files: { index: number; path: string; size: number }[];
+  refused: { path: string; reason: TrashRefusal }[];
+  /** Where the identical copies are, for the confirmation. */
+  copyDrives: string[];
+  oldestSeenAt: string | null;
+  comparedAt: number;
+}
+
 /** A picture, or none, and whether that is because the file is only in the cloud. */
 export interface Thumbnail {
   url: string | null;
@@ -284,6 +298,11 @@ export interface Api {
    * compared. Returns an error message, or null.
    */
   showCopy(index: number, copy: number | null): Promise<string | null>;
+  /**
+   * Asks in a Windows dialog, then moves the chosen identical files of a side to the Recycle Bin
+   * (BR-SAFE-04 to BR-SAFE-06). Null if the user cancelled.
+   */
+  trashFiles(indexes: number[]): Promise<{ moved: number; failed: number } | null>;
   /** Returns where the file was saved, or null if the user cancelled. */
   exportResults(kind: 'phone' | 'csv'): Promise<string | null>;
   copyText(text: string): Promise<void>;

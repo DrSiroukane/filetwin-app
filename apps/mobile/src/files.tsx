@@ -48,7 +48,24 @@ export function Thumbnail({ volume, id, isVideo, size }: FileProps & { size?: nu
   );
 }
 
-interface FileRowProps extends FileProps {
+/** Files can be chosen, to act on several at once. Undefined when choosing is not possible. */
+interface Selectable {
+  selected?: boolean | undefined;
+  /** Starts choosing. */
+  onLongPress?: (() => void) | undefined;
+}
+
+/** A tick on a chosen file. */
+function Check() {
+  const styles = useStyles();
+  return (
+    <View style={styles.check} importantForAccessibility="no">
+      <Text style={styles.checkMark}>✓</Text>
+    </View>
+  );
+}
+
+type FileRowProps = FileProps & {
   path: string;
   size: number;
   /** Shown under the name, instead of the folder. */
@@ -56,17 +73,31 @@ interface FileRowProps extends FileProps {
   /** What the computer's results say about the file. */
   badge?: { text: string; tone: BadgeTone } | undefined;
   onPress: () => void;
-}
+} & Selectable;
 
-export function FileRow({ path, size, note, badge, onPress, ...file }: FileRowProps) {
+export function FileRow({
+  path,
+  size,
+  note,
+  badge,
+  onPress,
+  onLongPress,
+  selected,
+  ...file
+}: FileRowProps) {
   const styles = useStyles();
   return (
     <Pressable
-      accessibilityRole="button"
+      accessibilityRole={selected === undefined ? 'button' : 'checkbox'}
+      accessibilityState={selected === undefined ? undefined : { checked: selected }}
       onPress={onPress}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+      onLongPress={onLongPress}
+      style={({ pressed }) => [styles.row, (pressed || selected) && styles.pressed]}
     >
-      <Thumbnail {...file} />
+      <View>
+        <Thumbnail {...file} />
+        {selected && <Check />}
+      </View>
       <View style={styles.text}>
         <Text numberOfLines={1} style={styles.name}>
           {ltr(nameOf(path))}
@@ -84,46 +115,65 @@ export function FileRow({ path, size, note, badge, onPress, ...file }: FileRowPr
   );
 }
 
-interface CellProps extends FileProps {
+type CellProps = FileProps & {
   size: number;
   /** The width and height of the square. */
   side: number;
   label: string;
   onPress: () => void;
-}
+} & Selectable;
 
 /** A square of the grid, as in a gallery, with the size of the file. */
-export function GridCell({ size, side, label, onPress, ...file }: CellProps) {
+export function GridCell({
+  size,
+  side,
+  label,
+  onPress,
+  onLongPress,
+  selected,
+  ...file
+}: CellProps) {
   const styles = useStyles();
   return (
     <Pressable
-      accessibilityRole="button"
+      accessibilityRole={selected === undefined ? 'button' : 'checkbox'}
+      accessibilityState={selected === undefined ? undefined : { checked: selected }}
       accessibilityLabel={label}
       onPress={onPress}
+      onLongPress={onLongPress}
       style={({ pressed }) => [{ width: side, height: side }, pressed && styles.cellPressed]}
     >
       <Thumbnail {...file} size={side} />
       <Text style={styles.cellSize}>{formatBytes(size)}</Text>
+      {selected && <View style={styles.cellSelected} />}
+      {selected && <Check />}
     </Pressable>
   );
 }
 
-interface DetailRowProps {
+type DetailRowProps = {
   path: string;
   size: number;
   date: string;
   onPress: () => void;
-}
+} & Selectable;
 
 /** A compact row, to see many files at once. */
-export function DetailRow({ path, size, date, onPress }: DetailRowProps) {
+export function DetailRow({ path, size, date, onPress, onLongPress, selected }: DetailRowProps) {
   const styles = useStyles();
   return (
     <Pressable
-      accessibilityRole="button"
+      accessibilityRole={selected === undefined ? 'button' : 'checkbox'}
+      accessibilityState={selected === undefined ? undefined : { checked: selected }}
       onPress={onPress}
-      style={({ pressed }) => [styles.detailRow, pressed && styles.pressed]}
+      onLongPress={onLongPress}
+      style={({ pressed }) => [styles.detailRow, (pressed || selected) && styles.pressed]}
     >
+      {selected !== undefined && (
+        <View style={[styles.box, selected && styles.boxChecked]}>
+          {selected && <Text style={styles.checkMark}>✓</Text>}
+        </View>
+      )}
       <View style={styles.text}>
         <Text numberOfLines={1} style={styles.name}>
           {ltr(nameOf(path))}
@@ -150,6 +200,34 @@ const useStyles = themed((colors) =>
     },
     pressed: { backgroundColor: colors.accentPage },
     cellPressed: { opacity: 0.7 },
+    cellSelected: {
+      ...StyleSheet.absoluteFill,
+      borderWidth: 4,
+      borderColor: colors.accent,
+      backgroundColor: 'rgba(11, 99, 206, 0.25)',
+    },
+    check: {
+      position: 'absolute',
+      top: 4,
+      start: 4,
+      width: 24,
+      height: 24,
+      borderRadius: 12,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.accent,
+    },
+    checkMark: { fontSize: 14, fontWeight: '700', color: colors.onAccent },
+    box: {
+      width: 22,
+      height: 22,
+      borderRadius: 4,
+      borderWidth: 2,
+      borderColor: colors.muted,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    boxChecked: { borderColor: colors.accent, backgroundColor: colors.accent },
     cellSize: {
       position: 'absolute',
       top: 4,

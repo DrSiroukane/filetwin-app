@@ -39,7 +39,7 @@ import {
   formatMonth,
   messageOf,
 } from './text';
-import { moveToTrash, restore } from './trash';
+import { fileOf, moveToTrash, namesOf, restore } from './trash';
 import {
   Body,
   Button,
@@ -181,6 +181,11 @@ function Info({ results, missing }: { results: Results; missing: number | null }
   );
 }
 
+/** How a file shows and answers a long press while files can be chosen. */
+interface Selection {
+  of: (item: Item) => { selected?: boolean | undefined; onLongPress?: (() => void) | undefined };
+}
+
 interface GridRow {
   key: string;
   /** A heading. */
@@ -196,11 +201,13 @@ function Grid({
   months,
   header,
   onOpen,
+  selection,
 }: {
   items: Item[];
   months: boolean;
   header: ReactElement;
   onOpen: (item: Item) => void;
+  selection: Selection;
 }) {
   const styles = useStyles();
   const { width } = useWindowDimensions();
@@ -242,6 +249,7 @@ function Grid({
                   formatDay(item.time),
                 )}
                 onPress={() => onOpen(item)}
+                {...selection.of(item)}
               />
             ))}
           </View>
@@ -281,30 +289,59 @@ export function ResultsScreen({ results, matched, error, onTrash, onChanged }: R
   const [open, setOpen] = useState<Item | null>(null);
   // By folder, one level: a phone's media sits in a few shallow folders (BR-UI-08).
   const [folder, setFolder] = useState<string | null>(null);
+  // Identical files chosen to go to the trash together (BR-SAFE-04).
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
+  const choosing = chosen.size > 0;
   const t = text().phone.results;
+  const tr = text().phone.trash;
+  const endChoosing = () => setChosen(new Set());
+  const toggle = (item: Item) =>
+    setChosen((current) => {
+      const next = new Set(current);
+      if (!next.delete(item.key)) next.add(item.key);
+      return next;
+    });
+  const selection: Selection = {
+    of: (item) =>
+      group === 'identical'
+        ? { selected: chosen.has(item.key), onLongPress: () => toggle(item) }
+        : {},
+  };
+  /** A tap chooses while choosing, and otherwise opens the file's details. */
+  const press = (item: Item) => (choosing ? toggle(item) : setOpen(item));
 
   /** BR-SAFE-04 to BR-SAFE-06: asked twice, then Android's trash, with a way back. */
-  const trashOne = async (item: Item) => {
-    const tr = text().phone.trash;
+  const trash = async (items: Item[]) => {
     try {
-      const outcome = await moveToTrash(item, results);
-      if (outcome === 'cancelled') return;
+      const { moved, changed } = await moveToTrash(items, results);
+      if (moved.length === 0 && changed.length === 0) return;
       setOpen(null);
-      if (outcome === 'changed') {
-        snackbar(tr.changed);
-        return;
-      }
-      onChanged();
-      const file = { volume: item.record.volume, id: item.id, isVideo: item.isVideo };
-      snackbar(tr.moved, {
-        label: tr.restore,
-        run: () => {
-          restore([file]).then(
-            (done) => done && onChanged(),
-            (cause) => snackbar(messageOf(cause)),
-          );
-        },
-      });
+      endChoosing();
+      if (moved.length > 0) onChanged();
+      const said = [
+        moved.length === 1 ? tr.moved : moved.length > 1 && tr.movedMany(moved.length),
+        items.length === 1 && changed.length === 1
+          ? tr.changed
+          : changed.length > 0 &&
+            tr.leftOut(changed.length, namesOf(changed.map((item) => item.record.path))),
+      ]
+        .filter(Boolean)
+        .join(' ');
+      const back = moved.map(fileOf);
+      snackbar(
+        said,
+        back.length > 0
+          ? {
+              label: tr.restore,
+              run: () => {
+                restore(back).then(
+                  (done) => done && onChanged(),
+                  (cause) => snackbar(messageOf(cause)),
+                );
+              },
+            }
+          : undefined,
+      );
     } catch (cause) {
       snackbar(messageOf(cause));
     }
@@ -313,23 +350,26 @@ export function ResultsScreen({ results, matched, error, onTrash, onChanged }: R
   const changeView = (next: ViewMode) => {
     setView(next);
     setFolder(null);
+    endChoosing();
     remember('resultsView', next);
   };
   const changeBrowsing = (next: Browsing) => {
     if (next.sort !== browsing.sort) remember('resultsSort', next.sort);
     setBrowsing(next);
     setFolder(null);
+    endChoosing();
   };
 
-  // Android's back gesture leaves a folder first.
+  // Android's back gesture stops choosing, then leaves a folder.
   useEffect(() => {
-    if (folder === null) return;
+    if (folder === null && !choosing) return;
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      setFolder(null);
+      if (choosing) setChosen(new Set());
+      else setFolder(null);
       return true;
     });
     return () => back.remove();
-  }, [folder]);
+  }, [folder, choosing]);
 
   const years = useMemo(
     () => yearsOf(matched?.items.filter((item) => item.group === group) ?? [], (item) => item.time),
@@ -351,6 +391,7 @@ export function ResultsScreen({ results, matched, error, onTrash, onChanged }: R
   );
   const inFolder = folders.find((candidate) => candidate.path === folder);
   const shown = inFolder ? inFolder.files.map(({ item }) => item) : items;
+  const chosenItems = items.filter((item) => chosen.has(item.key));
   const narrowed =
     browsing.search.trim() !== '' || browsing.kind !== null || browsing.year !== null;
   // Groups that are often empty are only shown when they are not.
@@ -408,6 +449,7 @@ export function ResultsScreen({ results, matched, error, onTrash, onChanged }: R
                   onPress={() => {
                     setGroup(name);
                     setFolder(null);
+                    endChoosing();
                   }}
                   style={[styles.tab, name === group && styles.selected]}
                 >
@@ -418,20 +460,43 @@ export function ResultsScreen({ results, matched, error, onTrash, onChanged }: R
               );
             })}
           </View>
-          <BrowseBar
-            view={view}
-            onView={changeView}
-            browsing={browsing}
-            onBrowsing={changeBrowsing}
-            years={years}
-          />
+          {choosing ? (
+            <View style={styles.choosing}>
+              <View style={styles.choosingLine}>
+                <IconButton label={tr.endSelection} glyph="✕" onPress={endChoosing} />
+                <Text style={styles.choosingText}>
+                  {tr.selected(
+                    chosenItems.length,
+                    chosenItems.reduce((bytes, item) => bytes + item.record.size, 0),
+                  )}
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  hitSlop={8}
+                  onPress={() => setChosen(new Set(shown.map((item) => item.key)))}
+                >
+                  <Text style={styles.link}>{tr.selectAll}</Text>
+                </Pressable>
+              </View>
+              <Button label={tr.move} onPress={() => trash(chosenItems)} />
+            </View>
+          ) : (
+            <BrowseBar
+              view={view}
+              onView={changeView}
+              browsing={browsing}
+              onBrowsing={changeBrowsing}
+              years={years}
+            />
+          )}
           {view === 'grid' && (
             <Grid
               key={listKey}
               items={items}
               months={browsing.sort === 'date'}
               header={header}
-              onOpen={setOpen}
+              onOpen={press}
+              selection={selection}
             />
           )}
           {view === 'folders' && !inFolder && (
@@ -478,7 +543,8 @@ export function ResultsScreen({ results, matched, error, onTrash, onChanged }: R
                   size={item.record.size}
                   id={item.id}
                   isVideo={item.isVideo}
-                  onPress={() => setOpen(item)}
+                  onPress={() => press(item)}
+                  {...selection.of(item)}
                 />
               )}
               ListEmptyComponent={<Text style={styles.empty}>{t.noFiles}</Text>}
@@ -499,7 +565,8 @@ export function ResultsScreen({ results, matched, error, onTrash, onChanged }: R
                   path={item.record.path}
                   size={item.record.size}
                   date={`${formatDay(item.time)}${text().common.listSeparator}${ltr(folderOf(item.record.path))}`}
-                  onPress={() => setOpen(item)}
+                  onPress={() => press(item)}
+                  {...selection.of(item)}
                 />
               )}
               ListEmptyComponent={<Text style={styles.empty}>{t.noFiles}</Text>}
@@ -513,7 +580,7 @@ export function ResultsScreen({ results, matched, error, onTrash, onChanged }: R
         <Details
           item={open}
           onClose={() => setOpen(null)}
-          onTrash={open.group === 'identical' ? () => trashOne(open) : undefined}
+          onTrash={open.group === 'identical' ? () => trash([open]) : undefined}
         />
       )}
     </View>
@@ -536,6 +603,9 @@ const useStyles = themed((colors) =>
     title: { fontSize: 24, fontWeight: '700', color: colors.text },
     info: { paddingHorizontal: 20, paddingBottom: 10, gap: 8 },
     header: { paddingTop: 12, backgroundColor: colors.page },
+    choosing: { paddingHorizontal: 16, paddingBottom: 8, gap: 8 },
+    choosingLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    choosingText: { flex: 1, fontSize: 16, fontWeight: '600', color: colors.text },
     gridRow: { flexDirection: 'row', gap: GAP, marginBottom: GAP },
     month: {
       paddingHorizontal: 16,

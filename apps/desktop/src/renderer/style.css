@@ -822,3 +822,46 @@ details ul {
 .grid-end {
   height: 1px;
 }
+
+/* Choosing identical files for the Recycle Bin (BR-SAFE-04). */
+.toolbar .picked {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.list li:has(> .pick) {
+  display: flex;
+  align-items: center;
+}
+.list li > .pick {
+  flex: none;
+  margin-inline-start: 10px;
+}
+.list li:has(> .pick) .row {
+  flex: 1;
+  min-width: 0;
+}
+.list.table th.column-pick {
+  width: 36px;
+}
+.list.table tbody td.column-pick {
+  padding-inline: 10px 0;
+}
+.grid-view .cell-box {
+  position: relative;
+  min-width: 0;
+}
+.grid-view .cell-box .cell {
+  width: 100%;
+}
+.grid-view .cell-box .pick {
+  position: absolute;
+  top: 12px;
+  inset-inline-start: 12px;
+  z-index: 1;
+  width: 18px;
+  height: 18px;
+}
+.grid-view .cell-box.picked .cell {
+  border-color: var(--accent);
+}

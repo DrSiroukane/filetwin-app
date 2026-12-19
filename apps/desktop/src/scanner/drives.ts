@@ -10,6 +10,11 @@ export interface Drive {
   letter: string;
   label: string;
   fileSystem: string;
+  /**
+   * A USB stick or memory card. Windows has no Recycle Bin there, so deleting is permanent
+   * (BR-SAFE-05).
+   */
+  removable?: boolean;
 }
 
 /** Drives by letter, fixed or removable. */
@@ -44,6 +49,7 @@ export const listWindowsDrives: ListDrives = async () => {
       letter: row.DeviceID,
       label: row.VolumeName || (row.DriveType === 2 ? UNNAMED.removable : UNNAMED.local),
       fileSystem: row.FileSystem ?? '',
+      removable: row.DriveType === 2,
     }));
 };
 

@@ -1,7 +1,7 @@
 import { byMonth, type FileKind, kindOf } from '@filetwin/core';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import type { Row, Thumbnail } from '../shared/api';
-import { PAGE, type Query, splitPath, usePagedRows } from './browse';
+import { PAGE, type Picking, type Query, splitPath, usePagedRows, usePickClick } from './browse';
 import { rightToLeft, text } from './i18n';
 import { formatBytes, formatMonth } from './text';
 
@@ -45,9 +45,12 @@ interface CellProps {
   selected: boolean;
   onSelect: (index: number) => void;
   onMenu: (row: Row, x: number, y: number) => void;
+  /** Undefined where files can't be chosen. */
+  picked: boolean | undefined;
+  onPick: (shift: boolean) => void;
 }
 
-function Cell({ row, position, revision, selected, onSelect, onMenu }: CellProps) {
+function Cell({ row, position, revision, selected, onSelect, onMenu, picked, onPick }: CellProps) {
   const key = `${revision} ${row.index}`;
   const [thumbnail, setThumbnail] = useState(() => made.get(key) ?? null);
   const button = useRef<HTMLButtonElement>(null);
@@ -70,33 +73,47 @@ function Cell({ row, position, revision, selected, onSelect, onMenu }: CellProps
   const { name } = splitPath(row.path);
   const cloudOnly = thumbnail?.cloudOnly === true;
   return (
-    <button
-      ref={button}
-      type="button"
-      className="cell"
-      aria-pressed={selected}
-      data-position={position}
-      title={cloudOnly ? text().desktop.results.cloudOnly : undefined}
-      onClick={() => onSelect(row.index)}
-      onContextMenu={(event) => {
-        event.preventDefault();
-        onMenu(row, event.clientX, event.clientY);
-      }}
-    >
-      <span className="picture">
-        {thumbnail?.url ? (
-          <img src={thumbnail.url} alt="" />
-        ) : (
-          <span className="glyph" aria-hidden="true">
-            {cloudOnly ? '\u2601\uFE0F' : GLYPHS[kindOf(row.path)]}
-          </span>
-        )}
-      </span>
-      <bdi dir="ltr" className="cell-name">
-        {name}
-      </bdi>
-      <span className="muted">{formatBytes(row.size)}</span>
-    </button>
+    <div className={picked ? 'cell-box picked' : 'cell-box'}>
+      {picked !== undefined && (
+        <input
+          type="checkbox"
+          className="pick"
+          aria-label={text().desktop.results.selection.check(row.path)}
+          checked={picked}
+          onChange={() => {}}
+          onClick={(event) => onPick(event.shiftKey)}
+        />
+      )}
+      <button
+        ref={button}
+        type="button"
+        className="cell"
+        aria-pressed={selected}
+        data-position={position}
+        title={cloudOnly ? text().desktop.results.cloudOnly : undefined}
+        onClick={(event) =>
+          picked !== undefined && event.ctrlKey ? onPick(false) : onSelect(row.index)
+        }
+        onContextMenu={(event) => {
+          event.preventDefault();
+          onMenu(row, event.clientX, event.clientY);
+        }}
+      >
+        <span className="picture">
+          {thumbnail?.url ? (
+            <img src={thumbnail.url} alt="" />
+          ) : (
+            <span className="glyph" aria-hidden="true">
+              {cloudOnly ? '\u2601\uFE0F' : GLYPHS[kindOf(row.path)]}
+            </span>
+          )}
+        </span>
+        <bdi dir="ltr" className="cell-name">
+          {name}
+        </bdi>
+        <span className="muted">{formatBytes(row.size)}</span>
+      </button>
+    </div>
   );
 }
 
@@ -107,6 +124,7 @@ interface GridViewProps {
   selected: number | null;
   onSelect: (index: number) => void;
   onMenu: (row: Row, x: number, y: number) => void;
+  picking?: Picking | undefined;
 }
 
 const timeOf = (row: Row) => (row.modifiedAt ? Date.parse(row.modifiedAt) : undefined);
@@ -115,7 +133,7 @@ const timeOf = (row: Row) => (row.modifiedAt ? Date.parse(row.modifiedAt) : unde
  * Files as pictures from Windows, more of them as the user scrolls. Sorted by date, the months are
  * headings. Mounted again for each query.
  */
-export function GridView({ query, revision, selected, onSelect, onMenu }: GridViewProps) {
+export function GridView({ query, revision, selected, onSelect, onMenu, picking }: GridViewProps) {
   const container = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const { total, rows, load } = usePagedRows(query);
@@ -138,6 +156,7 @@ export function GridView({ query, revision, selected, onSelect, onMenu }: GridVi
   const loaded: Row[] = [];
   for (let i = 0; rows.has(i); i++) loaded.push(rows.get(i) as Row);
   const sections = query.sort === 'date' ? byMonth(loaded, timeOf) : [{ month: -1, items: loaded }];
+  const pick = usePickClick(picking, (position) => loaded[position]);
 
   /** The arrow keys move through the squares, a row at a time up and down. */
   const keys = (event: KeyboardEvent) => {
@@ -188,6 +207,11 @@ export function GridView({ query, revision, selected, onSelect, onMenu }: GridVi
               <Cell
                 key={row.index}
                 row={row}
+                picked={picking?.has(row.index)}
+                onPick={(
+                  (at) => (shift: boolean) =>
+                    pick(row, at, shift)
+                )(position)}
                 position={position++}
                 revision={revision}
                 selected={row.index === selected}

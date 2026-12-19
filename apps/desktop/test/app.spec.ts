@@ -87,7 +87,7 @@ test('the page is isolated from the computer', async () => {
       typeof require,
       Object.keys(window.filetwin).length,
     ]),
-  ).toEqual(['undefined', 'undefined', 28]);
+  ).toEqual(['undefined', 'undefined', 29]);
   // BR-PRIV-01
   const answer = await page.evaluate(() =>
     fetch('https://example.com').then(
@@ -445,6 +445,57 @@ test('BR-SCAN-03: shows two folders as pictures from Windows, by month', async (
   await page.keyboard.press('Escape');
   await page.getByLabel('Sort by').selectOption('Folder');
   await page.getByRole('button', { name: 'List', exact: true }).click();
+});
+
+test('BR-SAFE-04 to BR-SAFE-06: sends chosen identical files to the Recycle Bin after Windows asks', async () => {
+  await page.getByRole('tab', { name: /Files from side A/ }).click();
+  await page.getByRole('tab', { name: 'Identical' }).click();
+  await page.getByRole('checkbox', { name: /Taxes 2026\.pdf/ }).check();
+  await expect(page.getByText(/^1 selected, 5 B$/)).toBeVisible();
+  // Other groups can't be chosen.
+  await page.getByRole('tab', { name: 'Not found' }).click();
+  await expect(page.getByRole('tabpanel').getByRole('checkbox')).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Identical' }).click();
+  await page.getByRole('checkbox', { name: /Taxes 2026\.pdf/ }).check();
+  await picture('15-chosen');
+
+  // Cancelling in Windows' question changes nothing.
+  type Asked = { asked?: { message: string; detail: string }; trashed?: string[] };
+  await app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = (async (...args: unknown[]) => {
+      (globalThis as Asked).asked = args.at(-1) as Asked['asked'];
+      return { response: 1, checkboxChecked: false };
+    }) as typeof dialog.showMessageBox;
+  });
+  await page.getByRole('button', { name: 'Move to Recycle Bin' }).click();
+  await expect
+    .poll(() => app.evaluate(() => (globalThis as Asked).asked?.message))
+    .toBe('Move 1 file (5 B) to the Recycle Bin?');
+  const detail = await app.evaluate(() => (globalThis as Asked).asked?.detail ?? '');
+  expect(detail).toMatch(/an identical copy of each is still in /);
+  expect(existsSync(disk.path('Side A/Taxes 2026.pdf'))).toBe(true);
+
+  // Confirmed. The test deletes instead, to leave the real Recycle Bin alone.
+  await app.evaluate(({ dialog, shell }) => {
+    dialog.showMessageBox = (async () => ({
+      response: 0,
+      checkboxChecked: false,
+    })) as typeof dialog.showMessageBox;
+    shell.trashItem = async (path) => {
+      const node = process as unknown as {
+        getBuiltinModule(name: 'node:fs'): typeof import('node:fs');
+      };
+      node.getBuiltinModule('node:fs').rmSync(path);
+      (globalThis as Asked).trashed = [...((globalThis as Asked).trashed ?? []), path];
+    };
+  });
+  await page.getByRole('button', { name: 'Move to Recycle Bin' }).click();
+  await expect(page.getByRole('status')).toContainText('1 file moved to the Recycle Bin.');
+  expect(await app.evaluate(() => (globalThis as Asked).trashed)).toEqual([
+    disk.path('Side A\\Taxes 2026.pdf'),
+  ]);
+  await expect(page.getByRole('tab', { name: 'Identical' })).toContainText('0');
+  await picture('16-recycle-bin');
 });
 
 test('remembers both modes after a restart', async () => {

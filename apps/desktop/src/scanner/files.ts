@@ -29,6 +29,20 @@ const SKIPPED = new Set(['$recycle.bin', 'system volume information']);
 /** NTFS stores files up to about this size inside its index, where they also take no space. */
 const SMALLEST_CLOUD_FILE = 1024;
 
+/** A file's size and date now, as a scan records them, or null if it is gone. */
+export async function stateOf(path: string) {
+  try {
+    const { size, blocks, mtimeMs } = await stat(path);
+    return {
+      size,
+      modified: Math.trunc(mtimeMs),
+      cloudOnly: blocks === 0 && size > SMALLEST_CLOUD_FILE,
+    };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * True if the file takes no space on the disk, so it is only in the cloud now. Also true if it
  * can't be checked, so that nothing opens it.
